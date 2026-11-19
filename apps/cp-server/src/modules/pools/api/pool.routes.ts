@@ -2,7 +2,7 @@ import { catchHttpError, validateHttpInput } from "@packages/runtime/http";
 import type { Router } from "express";
 import { PoolInputSchema, PoolParamsSchema, PoolQueryInputSchema } from "../zod/pool.zod";
 import { PoolController } from "./pool.controller";
-import { allCommunityAdmin, allCommunityMembers, communityOwner } from "@/lib/definitions/roles";
+import { allCommunityAdmin, allCommunityMembers } from "@/lib/definitions/roles";
 import { useApiCtx } from "@/runtime/http/config/http-context";
 
 export const webAppPoolRouter = (rootPath: string, router: Router) => {
@@ -55,13 +55,20 @@ export const webAppPoolRouter = (rootPath: string, router: Router) => {
 
   router.get(
     `${baseRoute}/me`,
+    useApiCtx({ authenticate: true }),
+    validateHttpInput(PoolQueryInputSchema, "query"),
+    catchHttpError(PoolController.getMyPools)
+  );
+
+  router.get(
+    baseRoute,
     useApiCtx({
       authenticate: true,
       requireCommunity: true,
-      roleConfig: { community: allCommunityMembers },
+      roleConfig: { community: allCommunityAdmin },
     }),
     validateHttpInput(PoolQueryInputSchema, "query"),
-    catchHttpError(PoolController.getMyPools)
+    catchHttpError(PoolController.getPools)
   );
 
   router.get(

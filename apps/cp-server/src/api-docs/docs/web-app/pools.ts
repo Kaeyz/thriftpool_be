@@ -9,12 +9,15 @@
  * @swagger
  * /pools/me:
  *   get:
- *     summary: Get LoggedInUser Pools
+ *     summary: Get the logged-in user's pools across communities
  *     tags: [Pools]
  *     security:
  *       - AuthToken: []
- *       - CommunityKey: []
  *     parameters:
+ *       - name: communityId
+ *         in: query
+ *         type: string
+ *         description: Optionally restrict results to this community.
  *       - name: search
  *         in: query
  *         type: string
@@ -45,6 +48,53 @@
 /**
  * @swagger
  * /pools:
+ *   get:
+ *     summary: Get all pools in the current community
+ *     description: Available to community owners and admins. The community is selected by the community-key header.
+ *     tags: [Pools]
+ *     security:
+ *       - AuthToken: []
+ *       - CommunityKey: []
+ *     parameters:
+ *       - in: query
+ *         name: memberId
+ *         type: string
+ *       - in: query
+ *         name: search
+ *         type: string
+ *       - in: query
+ *         name: status
+ *         type: string
+ *         enum: [initiated, ongoing, completed]
+ *       - in: query
+ *         name: paymentInterval
+ *         type: string
+ *         enum: [monthly, weekly]
+ *       - in: query
+ *         name: paymentMode
+ *         type: string
+ *         enum: [direct_payment, via_pool_account]
+ *       - in: query
+ *         name: page
+ *         type: number
+ *       - in: query
+ *         name: limit
+ *         type: number
+ *       - in: query
+ *         name: sortKey
+ *         type: string
+ *         enum: [name, amount, createdAt]
+ *       - in: query
+ *         name: sortDir
+ *         type: string
+ *         enum: [asc, desc]
+ *     responses:
+ *       200:
+ *         description: Paginated community pools
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Pools'
  *   post:
  *     summary: Create a new pool
  *     tags: [Pools]

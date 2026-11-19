@@ -1,6 +1,6 @@
 import { getApiSuccessResponse } from "@packages/runtime/http";
 import type { Request, Response } from "express";
-import type { GetPoolQuery } from "../common/pool.dto";
+import type { GetCommunityPoolQuery, GetPoolQuery } from "../common/pool.dto";
 import { PoolService } from "../services/pool.service";
 
 export class PoolController {
@@ -10,17 +10,39 @@ export class PoolController {
   }
 
   static async getPools(req: Request, res: Response) {
-    const { limit, page, sortKey, sortDir, memberId, search, status } = req.query as GetPoolQuery;
-    const query: GetPoolQuery = { limit, page, sortKey, sortDir, memberId, search, status };
+    const communityId = req.ctx.community!.id;
+    const { limit, page, sortKey, sortDir, memberId, search, status, paymentInterval, paymentMode } = req.query as GetPoolQuery;
+    const query: GetCommunityPoolQuery = {
+      limit,
+      page,
+      sortKey,
+      sortDir,
+      memberId,
+      search,
+      status,
+      paymentInterval,
+      paymentMode,
+      communityId,
+    };
     const serviceResponse = await PoolService.getPools(req.ctx, query);
     return getApiSuccessResponse(res, serviceResponse);
   }
 
   static async getMyPools(req: Request, res: Response) {
-    const memberId = req.ctx?.communityMember?.id;
-    const { limit, page, sortKey, sortDir, search, status } = req.query as GetPoolQuery;
-    const query: GetPoolQuery = { limit, page, sortKey, sortDir, memberId, search, status };
-    const serviceResponse = await PoolService.getPools(req.ctx, query);
+    const { limit, page, sortKey, sortDir, search, status, paymentInterval, paymentMode, communityId } =
+      req.query as GetPoolQuery;
+    const query: GetPoolQuery = {
+      limit,
+      page,
+      sortKey,
+      sortDir,
+      search,
+      status,
+      paymentInterval,
+      paymentMode,
+      communityId,
+    };
+    const serviceResponse = await PoolService.getMyPools(req.ctx, req.ctx.loggedInUser!.id, query);
     return getApiSuccessResponse(res, serviceResponse);
   }
 

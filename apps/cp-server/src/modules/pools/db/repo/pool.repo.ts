@@ -1,5 +1,6 @@
 import { parseSelectFromSchema } from "@packages/core/database";
 import { buildPagination, buildSortObject } from "@packages/core/db-query";
+import { transformIds } from "@packages/core/validation";
 import type { GetPoolQuery, IPPool } from "../../common/pool.dto";
 import { IPPoolSchema } from "../../zod/pool.zod";
 import { Pool } from "../models/pool.model";
@@ -25,7 +26,7 @@ export class PoolRepo {
   }
 
   static async getAll(ctx: Ctx, query: GetPoolQuery) {
-    const { search, sortKey, sortDir, paymentInterval, paymentMode, status, memberId } = query;
+    const { search, sortKey, sortDir, paymentInterval, paymentMode, status, memberId, memberIds, communityId } = query;
 
     const { skip, page, limit } = buildPagination(query.page, query.limit);
     const sort = buildSortObject(sortKey, sortDir);
@@ -41,9 +42,13 @@ export class PoolRepo {
     }
 
     if (paymentInterval) queryObject.paymentInterval = paymentInterval;
+    if (communityId) queryObject.community = communityId;
     if (status) queryObject.status = status;
     if (paymentMode) queryObject.paymentMode = paymentMode;
     if (memberId) queryObject["poolMembers.member"] = memberId;
+    if (memberIds) {
+      queryObject["poolMembers.member"] = { $in: transformIds(memberIds), ...(memberId ? { $eq: memberId } : {}) };
+    }
 
     const countQuery = Pool.countDocuments(queryObject, { session: ctx?.session });
     const dataQuery = Pool.find<IPPool>(queryObject, null, { session: ctx?.session })

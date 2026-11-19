@@ -12,7 +12,7 @@ import { IPBankAccountSchema } from "@/modules/bank-accounts/zod/bank-account.zo
 import { ISCommunitySchema } from "@/modules/communities/zod/community.zod";
 import { ISCommunityMemberSchema } from "@/modules/community-members/zod/community-member.zod";
 
-export const PoolCommunitySchema = ISCommunitySchema.pick({ id: true, name: true, logo: true });
+export const PoolCommunitySchema = ISCommunitySchema.pick({ id: true, name: true, logo: true, key: true });
 export const MemberInPoolSchema = ISCommunityMemberSchema.pick({ id: true, user: true, role: true });
 export const PoolPaymentIntervalSchema = z.enum(["monthly", "weekly"]);
 export const PoolStatusSchema = z.enum(["initiated", "ongoing", "completed"]);
@@ -56,7 +56,7 @@ export const PoolSchema = z.object({
   updatedAt: z.number(),
 });
 
-export const IPPoolSchema = PoolSchema.pick({ id: true, name: true, amount: true, status: true });
+export const IPPoolSchema = PoolSchema.pick({ id: true, name: true, amount: true, status: true, community: true });
 export const ISPoolSchema = PoolSchema.omit({ updatedAt: true });
 
 export const PoolInputSchema = z
@@ -111,11 +111,16 @@ export const PoolQueryInputSchema = z.object({
   search: FieldSchemas.textSchema("search").optional(),
   page: PageInputSchema,
   limit: LimitInputSchema,
-  communityIds: FieldSchemas.dbIdsSchema("communityIds").optional(),
+  communityId: FieldSchemas.dbIdSchema("communityId").optional(),
   paymentInterval: FieldSchemas.enumSelectSchema("paymentInterval", PoolPaymentIntervalSchema).optional(),
   paymentMode: FieldSchemas.enumSelectSchema("paymentMode", PoolPaymentModeSchema).optional(),
   memberId: FieldSchemas.dbIdSchema("memberId").optional(),
+  memberIds: FieldSchemas.dbIdsSchema("memberIds").optional(),
   status: FieldSchemas.enumSelectSchema("status", PoolStatusSchema).optional(),
   sortKey: FieldSchemas.enumSelectSchema("sortKey", PoolSortKeySchema).optional(),
   sortDir: FieldSchemas.enumSelectSchema("sortDir", SortDirectionSchema).optional(),
+});
+
+export const CommunityPoolQuerySchema = PoolQueryInputSchema.extend({
+  communityId: FieldSchemas.dbIdSchema("communityId"),
 });

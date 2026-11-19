@@ -1,12 +1,14 @@
 import type { AccountType, CurrencyCode } from "@packages/core/enums";
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { GetPoolQuery, PoolInput, ValidatePoolOptions } from "../common/pool.dto";
+import { transformIds } from "@packages/core/validation";
+import type { GetCommunityPoolQuery, GetPoolQuery, PoolInput, ValidatePoolOptions } from "../common/pool.dto";
 import * as resp from "../common/pool.res";
 import { PoolSlotRepo } from "../db/repo/pool-slot.repo";
 import { PoolRepo } from "../db/repo/pool.repo";
 import type { IPoolInput } from "../db/types/pool.types";
 import { PoolUtils } from "./pool.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { CommunityMemberService } from "@/modules/community-members";
 import { PoolInvoiceService } from "@/modules/pool-invoices";
 import type { PoolInvoiceCreateInput } from "@/modules/pool-invoices/common/pool-invoice.dto";
 
@@ -46,8 +48,18 @@ export class PoolService {
     return { data: PoolUtils.sanitizePool(pool), message: resp.pool_created };
   }
 
-  static async getPools(ctx: Ctx, query: GetPoolQuery) {
+  static async getPools(ctx: Ctx, query: GetCommunityPoolQuery) {
     const data = await PoolRepo.getAll(ctx, query);
+    return { data, message: resp.pool_retrieved };
+  }
+
+  static async getMyPools(ctx: Ctx, userId: string, query: GetPoolQuery) {
+    const { data: memberIds } = await CommunityMemberService.getCommunityMemberIdsByUser(ctx, userId);
+    const data = await PoolRepo.getAll(ctx, {
+      ...query,
+      memberId: undefined,
+      memberIds: transformIds(memberIds),
+    });
     return { data, message: resp.pool_retrieved };
   }
 

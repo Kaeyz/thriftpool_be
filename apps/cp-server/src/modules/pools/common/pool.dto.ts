@@ -5,6 +5,7 @@ import type {
   PoolSortKeySchema,
   PoolInputSchema,
   PoolQueryInputSchema,
+  CommunityPoolQuerySchema,
   PoolStatusSchema,
   PoolPaymentIntervalSchema,
   PoolPaymentModeSchema,
@@ -23,6 +24,7 @@ export type PoolMemberRole = z.infer<typeof PoolMemberRoleSchema>;
 export type DeadLineUnit = z.infer<typeof DeadLineUnitSchema>;
 
 export type GetPoolQuery = z.infer<typeof PoolQueryInputSchema>;
+export type GetCommunityPoolQuery = z.infer<typeof CommunityPoolQuerySchema>;
 export type PoolInput = z.infer<typeof PoolInputSchema>;
 
 export type ValidatePoolOptions = {
