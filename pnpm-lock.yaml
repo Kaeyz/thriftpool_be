@@ -137,6 +137,9 @@ importers:
       '@packages/email':
         specifier: workspace:*
         version: link:../../packages/email
+      '@packages/migration-core':
+        specifier: workspace:*
+        version: link:../../packages/migration-core
       '@packages/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -341,6 +344,28 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.0.16(@types/node@26.3.0)(jiti@2.6.1)(tsx@4.21.0)
+
+  packages/migration-core:
+    dependencies:
+      mongoose:
+        specifier: 'catalog:'
+        version: 8.12.1(supports-color@7.2.0)
+    devDependencies:
+      '@packages/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.5.0
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.6.1)(supports-color@7.2.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.0.16(@types/node@25.5.0)(jiti@2.6.1)(tsx@4.21.0)
 
   packages/runtime:
     dependencies:

@@ -65,7 +65,7 @@ export const webAppPoolRouter = (rootPath: string, router: Router) => {
     useApiCtx({
       authenticate: true,
       requireCommunity: true,
-      roleConfig: { community: allCommunityAdmin },
+      roleConfig: { community: allCommunityMembers },
     }),
     validateHttpInput(PoolQueryInputSchema, "query"),
     catchHttpError(PoolController.getPools)

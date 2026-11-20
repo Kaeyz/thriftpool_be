@@ -2,6 +2,7 @@ import { getApiSuccessResponse } from "@packages/runtime/http";
 import type { Request, Response } from "express";
 import type { GetCommunityPoolQuery, GetPoolQuery } from "../common/pool.dto";
 import { PoolService } from "../services/pool.service";
+import { allCommunityAdmin } from "@/lib/definitions/roles";
 
 export class PoolController {
   static async createPool(req: Request, res: Response) {
@@ -11,18 +12,21 @@ export class PoolController {
 
   static async getPools(req: Request, res: Response) {
     const communityId = req.ctx.community!.id;
+    const communityMember = req.ctx.communityMember!;
+    const memberIsAdmin = allCommunityAdmin.includes(communityMember.role);
     const { limit, page, sortKey, sortDir, memberId, search, status, paymentInterval, paymentMode } = req.query as GetPoolQuery;
     const query: GetCommunityPoolQuery = {
       limit,
       page,
       sortKey,
       sortDir,
-      memberId,
+      memberId: memberIsAdmin ? memberId : communityMember.id,
       search,
       status,
       paymentInterval,
       paymentMode,
       communityId,
+      memberIsAdmin,
     };
     const serviceResponse = await PoolService.getPools(req.ctx, query);
     return getApiSuccessResponse(res, serviceResponse);

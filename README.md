@@ -79,6 +79,18 @@ New pool invoices and transactions receive immutable, unique `ref` values prefix
 `PNV-` and `TXN-`, respectively. A transaction's existing `reference` remains a
 separate, user-supplied payment reference.
 
+### Database migrations
+
+The reusable [migration runner](./packages/migration-core/README.md) tracks
+migration and item-level outcomes in the application's database. The
+`cp-server` runner is in [`src/migration`](./apps/cp-server/src/migration/).
+Register migrations in its `runner.ts`; its example migration is deliberately
+not registered. From the repository root, run `pnpm cp migrate:local` to load
+`apps/cp-server/.env`, or `pnpm cp migrate` with the server environment already
+set. These commands require workspace dependencies and TypeScript source.
+The runner uses the same database configuration as `cp-server`, including all
+variables required by its existing `getKeys()` configuration.
+
 ---
 
 ## 🧪 Linting & Type Checking

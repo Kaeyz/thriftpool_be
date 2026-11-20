@@ -20,7 +20,7 @@
     "packages/*"
   ],
   "scripts": {
-    "packages:install": "pnpm install --filter ./packages/config... --filter ./packages/core... --filter ./packages/email... --filter ./packages/runtime...",
+    "packages:install": "pnpm install --filter ./packages/config... --filter ./packages/core... --filter ./packages/email... --filter ./packages/runtime... --filter ./packages/migration-core...",
     "cp": "pnpm --filter ./apps/cp-server"
   },
   "devDependencies": {

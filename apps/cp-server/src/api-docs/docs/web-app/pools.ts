@@ -49,8 +49,8 @@
  * @swagger
  * /pools:
  *   get:
- *     summary: Get all pools in the current community
- *     description: Available to community owners and admins. The community is selected by the community-key header.
+ *     summary: Get pools in the current community
+ *     description: Owners and admins can see all pools; members can see only their own. The community is selected by the community-key header.
  *     tags: [Pools]
  *     security:
  *       - AuthToken: []

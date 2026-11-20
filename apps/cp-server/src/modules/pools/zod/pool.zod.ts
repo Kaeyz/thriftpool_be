@@ -123,4 +123,5 @@ export const PoolQueryInputSchema = z.object({
 
 export const CommunityPoolQuerySchema = PoolQueryInputSchema.extend({
   communityId: FieldSchemas.dbIdSchema("communityId"),
+  memberIsAdmin: z.boolean(),
 });

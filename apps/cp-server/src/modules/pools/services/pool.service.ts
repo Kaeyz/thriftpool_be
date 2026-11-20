@@ -49,7 +49,12 @@ export class PoolService {
   }
 
   static async getPools(ctx: Ctx, query: GetCommunityPoolQuery) {
-    const data = await PoolRepo.getAll(ctx, query);
+    const { memberIsAdmin, ...poolQuery } = query;
+    if (!memberIsAdmin && !poolQuery.memberId) {
+      throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Community member ID is required");
+    }
+    const scopedQuery = memberIsAdmin ? poolQuery : { ...poolQuery, memberIds: undefined };
+    const data = await PoolRepo.getAll(ctx, scopedQuery);
     return { data, message: resp.pool_retrieved };
   }
 
