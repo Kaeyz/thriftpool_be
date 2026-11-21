@@ -17,6 +17,10 @@ const UserSchema: Schema = new Schema(
     userType: { type: String, enum: UserTypeSchema.options },
     password: String,
     token: tokenField,
+    notificationPreference: {
+      inApp: { type: Boolean, default: true },
+      email: { type: Boolean, default: true },
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },

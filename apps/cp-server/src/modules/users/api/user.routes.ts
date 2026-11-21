@@ -1,11 +1,23 @@
 import { catchHttpError, validateHttpInput } from "@packages/runtime/http";
 import type { Router } from "express";
-import { UpdateMyEmailSchema, UpdateMyPasswordSchema, UpdateMyProfileSchema } from "../zod/user.zod";
+import {
+  UpdateMyEmailSchema,
+  UpdateMyNotificationPreferenceSchema,
+  UpdateMyPasswordSchema,
+  UpdateMyProfileSchema,
+} from "../zod/user.zod";
 import { UserController } from "./user.controller";
 import { useApiCtx } from "@/runtime/http/config";
 
 export const webAppUserRouter = (rootPath: string, router: Router) => {
   const baseRoute = `${rootPath}/users`;
+
+  router.put(
+    `${baseRoute}/notification-preference`,
+    useApiCtx({ authenticate: true }),
+    validateHttpInput(UpdateMyNotificationPreferenceSchema, "body"),
+    catchHttpError(UserController.updateMyNotificationPreference)
+  );
 
   router.put(
     `${baseRoute}/verify-account`,

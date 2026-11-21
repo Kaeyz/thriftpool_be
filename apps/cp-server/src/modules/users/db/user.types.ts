@@ -14,6 +14,10 @@ export type IUser = {
   userType: UserType;
   roles: string[];
   password: string;
+  notificationPreference: {
+    inApp: boolean;
+    email: boolean;
+  };
   token: Token | null;
 };
 

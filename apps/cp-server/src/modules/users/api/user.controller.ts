@@ -30,4 +30,9 @@ export class UserController {
     const serviceResponse = await UserService.getUsers(req.ctx, query);
     return getApiSuccessResponse(res, serviceResponse);
   }
+
+  static async updateMyNotificationPreference(req: Request, res: Response) {
+    const serviceResponse = await UserService.updateMyNotificationPreference(req.ctx, req.body);
+    return getApiSuccessResponse(res, serviceResponse);
+  }
 }

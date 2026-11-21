@@ -6,6 +6,7 @@ import {
   UpdateMyProfileSchema,
   UpdateMyPasswordSchema,
   UpdateMyEmailSchema,
+  UpdateMyNotificationPreferenceSchema,
 } from "../zod/user.zod";
 
 export const WebAppUserSchemas = {
@@ -15,4 +16,5 @@ export const WebAppUserSchemas = {
   UpdateMyProfileInput: z.toJSONSchema(UpdateMyProfileSchema),
   UpdateMyEmailInput: z.toJSONSchema(UpdateMyEmailSchema),
   UpdateMyPasswordInput: z.toJSONSchema(UpdateMyPasswordSchema),
+  UpdateMyNotificationPreferenceInput: z.toJSONSchema(UpdateMyNotificationPreferenceSchema),
 };

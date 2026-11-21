@@ -5,6 +5,7 @@ import type {
   UpdateMyEmailInput,
   UpdateMyPasswordInput,
   UpdateMyProfileInput,
+  UpdateNotificationPreferenceInput,
   ValidateUserOptions,
 } from "../common/user.dto";
 import * as resp from "../common/user.res";
@@ -144,5 +145,16 @@ export class UserService {
     user = UserUtils.validateUser(user);
 
     return { data: UserUtils.sanitize(user), message: resp.PASSWORD_SET_SUCCESSFUL };
+  }
+
+  static async updateMyNotificationPreference(ctx: Ctx, newPreference: UpdateNotificationPreferenceInput) {
+    const userId = ctx.loggedInUser?.id || "";
+    let user = await UserRepo.getById(ctx, userId);
+    user = UserUtils.validateUser(user);
+
+    user = await UserRepo.update(ctx, userId, { notificationPreference: newPreference });
+    user = UserUtils.validateUser(user);
+
+    return { data: UserUtils.sanitize(user), message: resp.NOTIFICATION_PREFERENCE_UPDATED };
   }
 }

@@ -3,6 +3,7 @@ import type {
   IPUserSchema,
   ISUserSchema,
   UpdateMyEmailSchema,
+  UpdateMyNotificationPreferenceSchema,
   UpdateMyPasswordSchema,
   UpdateMyProfileSchema,
   UserSortKeySchema,
@@ -21,6 +22,7 @@ export type GetUsersQuery = z.infer<typeof UsersQueryInputSchema>;
 export type UpdateMyProfileInput = z.infer<typeof UpdateMyProfileSchema>;
 export type UpdateMyEmailInput = z.infer<typeof UpdateMyEmailSchema>;
 export type UpdateMyPasswordInput = z.infer<typeof UpdateMyPasswordSchema>;
+export type UpdateNotificationPreferenceInput = z.infer<typeof UpdateMyNotificationPreferenceSchema>;
 
 export type ValidateUserOptions = {
   isEmailVerified?: boolean;

@@ -11,6 +11,10 @@ import * as z from "zod";
 import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
 
 export const UserTypeSchema = z.enum(["user", "admin"]);
+export const NotificationPreferenceSchema = z.object({
+  inApp: z.boolean(),
+  email: z.boolean(),
+});
 
 export const UserSchema = z.object({
   id: z.string(),
@@ -23,6 +27,7 @@ export const UserSchema = z.object({
   userType: UserTypeSchema,
   password: z.string(),
   token: TokenSchema,
+  notificationPreference: NotificationPreferenceSchema,
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -45,6 +50,11 @@ export const UsersQueryResponse = z.object({
 export const UpdateMyProfileSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),
+});
+
+export const UpdateMyNotificationPreferenceSchema = z.object({
+  inApp: z.boolean(),
+  email: z.boolean(),
 });
 
 export const UpdateMyEmailSchema = z.object({

@@ -8,6 +8,7 @@ export const TOKEN_SENT = "Token Sent";
 export const USER_ACCOUNT_ACTIVATED = "User account activated";
 export const PROFILE_UPDATED = "User profile updated";
 export const EMAIL_UPDATED = "User email updated";
+export const NOTIFICATION_PREFERENCE_UPDATED = "Notification preference updated";
 
 // Error
 export const USER_INVITE_ALREADY_ACCEPTED = "User invite already accepted";
