@@ -93,6 +93,17 @@ export const PoolInputSchema = z
       path: ["poolBankAccountId"],
       message: "Pool Bank account is required",
     }
+  )
+  .refine(
+    (data) => {
+      const deadlineDays = data.paymentDeadline.value * (data.paymentDeadline.unit === "week" ? 7 : 1);
+      const maxDeadlineDays = data.paymentInterval === "monthly" ? 15 : 3;
+      return deadlineDays <= maxDeadlineDays;
+    },
+    {
+      path: ["paymentDeadline"],
+      message: "Payment deadline cannot exceed 15 days for monthly or 3 days for weekly payments",
+    }
   );
 
 export const PoolParamsSchema = z.object({
