@@ -106,3 +106,36 @@ export const User = models.users || model("users", UserSchema);
 export const Pool = models.pools || model("pools", PoolSchema);
 export const Contribution = models.contributions || model("contributions", ContributionSchema);
 export const Payment = models.payments || model("payments", PaymentSchema);
+
+export type Currency = "naira" | "euro" | "pounds" | "dollar";
+
+export type EuroAccount = {
+  iban: string;
+  bic: string;
+  accountName: string;
+};
+
+export type NairaAccount = {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+};
+
+type GBPBankDetails = {
+  accountName: string;
+  sortCode: string; // e.g., "12-34-56"
+  accountNumber: string; // usually 8 digits
+  bankName?: string;
+  bankAddress?: string;
+  iban?: string; // required if sending from outside the UK
+  swiftCode?: string; // required if sending internationally
+};
+
+type USDBankDetails = {
+  accountName: string;
+  routingNumber: string; // 9-digit ABA number
+  accountNumber: string;
+  bankName?: string;
+  bankAddress?: string;
+  swiftCode?: string; // required for international transfers
+};

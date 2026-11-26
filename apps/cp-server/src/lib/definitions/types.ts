@@ -1,1 +1,1 @@
-export type RequestSource = "system" | "web-app";
+export type RequestSource = "system" | "web-app" | "admin-app";

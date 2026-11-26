@@ -1,0 +1,374 @@
+import type { Server } from "http";
+import type { AddressInfo } from "net";
+import { createHttpServer } from "@packages/runtime/http";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import routes from "./index";
+import docsConfig from "@/api-docs/config/config";
+import { adminAppSchemas, webAppSchemas } from "@/api-docs/config/schemas";
+import { resolveReqSrc } from "@/config/system-data";
+import { CloudinaryService } from "@/lib/file-upload/cloudinary";
+import { generalAdminPermissionCodes } from "@/lib/permissions/admin-portal/general";
+import { AdminAppAuthSchemas } from "@/modules/auth/api/auth.admin-schema";
+import { AuthService } from "@/modules/auth/services/auth.service";
+import { RoleService } from "@/modules/roles";
+import { AdminAccountService, UserService } from "@/modules/users";
+import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
+import { UserRepo } from "@/modules/users/db/user.repo";
+import { UserUtils } from "@/modules/users/services/user.utils";
+import { AdminAppUtilsSchemas } from "@/modules/utils/api/utils.admin-schema";
+import { authenticateHttp } from "@/runtime/http/config/http-headers";
+
+vi.mock("@/config/keys", () => ({
+  getKeys: () => ({
+    host: "http://localhost",
+    appEnv: "test",
+    serverUsername: "test",
+    serverPassword: "test",
+    secretKey: "test-secret",
+    resendApiKey: "test",
+    discord: { key: "test", guildName: "test" },
+    cloudinaryKeys: { cloud_name: "test", api_key: "test", api_secret: "test" },
+  }),
+}));
+
+vi.mock("@/runtime/http/config/http-headers", () => ({
+  authenticateHttp: vi.fn(),
+  validateHttpCommunity: vi.fn(),
+}));
+
+const auth = `Basic ${Buffer.from("test:test").toString("base64")}`;
+let server: Server;
+let baseUrl: string;
+
+const request = (path: string, init: RequestInit = {}) =>
+  fetch(`${baseUrl}${path}`, { ...init, headers: { authorization: auth, ...init.headers } });
+
+describe("admin app routing", () => {
+  beforeAll(async () => {
+    const app = await createHttpServer({ setupInfra: async () => {}, cors: { allowedOrigins: [] } });
+    app.use(resolveReqSrc);
+    routes(app);
+    server = await new Promise<Server>((resolve) => {
+      const instance = app.listen(0, "127.0.0.1", () => resolve(instance));
+    });
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("isolates admin docs and schema definitions from the web app", async () => {
+    const adminDoc = docsConfig.adminAppDocsConfig;
+    expect(adminDoc).toMatchObject({
+      servers: [{ url: "http://localhost/admin-app" }],
+      paths: {
+        "/roles": expect.any(Object),
+        "/auth/login": expect.any(Object),
+        "/auth/onboarding": expect.any(Object),
+        "/users/profile": expect.any(Object),
+        "/users/all-admins": expect.objectContaining({ get: expect.any(Object) }),
+        "/users/all-users": expect.objectContaining({ get: expect.any(Object) }),
+        "/users": expect.objectContaining({ post: expect.any(Object) }),
+        "/utils/schema": expect.any(Object),
+      },
+    });
+    expect(adminDoc).not.toHaveProperty(["paths", "/pools"]);
+    expect(adminDoc).not.toHaveProperty(["paths", "/auth/register"]);
+    expect(adminDoc).not.toHaveProperty(["paths", "/auth/verify"]);
+    expect(adminDoc).not.toHaveProperty(["paths", "/users", "get"]);
+    expect(adminDoc).not.toHaveProperty(["paths", "/users/regular"]);
+    expect(docsConfig.webAppDocsConfig).not.toHaveProperty(["paths", "/roles"]);
+    expect(adminAppSchemas.LoginInput).toBe(AdminAppAuthSchemas.LoginInput);
+    expect(adminAppSchemas.User).toBe(AdminAppUserSchemas.User);
+    expect(adminAppSchemas.Currencies).toBe(AdminAppUtilsSchemas.Currencies);
+    expect(adminAppSchemas.User).not.toBe(webAppSchemas.User);
+    expect(adminAppSchemas.Currencies).not.toBe(webAppSchemas.Currencies);
+
+    const [adminDocs, adminSchema, webSchema] = await Promise.all([
+      request("/admin-app/docs"),
+      request("/admin-app/utils/schema"),
+      request("/web-app/utils/schema"),
+    ]);
+    expect(adminDocs.status).toBe(200);
+    expect(adminSchema.status).toBe(200);
+    const adminBody = await adminSchema.json();
+    const webBody = await webSchema.json();
+    expect(adminBody.data).toHaveProperty("RoleInput");
+    expect(adminBody.data).not.toHaveProperty("Pool");
+    expect(webBody.data).not.toHaveProperty("RoleInput");
+    const uploadConfig = await (await request("/admin-app/utils/upload")).json();
+    expect(uploadConfig.data.map((config: { entityName: string }) => config.entityName)).toEqual(["user"]);
+  });
+
+  it("onboards with a validated invitation and does not expose admin registration or verify", async () => {
+    const user = { id: "user-id", email: { address: "admin@example.com", isVerified: false } };
+    const lookup = vi.spyOn(UserRepo, "getByToken").mockResolvedValue(user as never);
+    const update = vi.spyOn(UserRepo, "update").mockResolvedValue({ ...user, firstName: "Jane", lastName: "Doe" } as never);
+    vi.spyOn(UserUtils, "sanitize").mockReturnValue({ id: "user-id" } as never);
+    const post = (path: string, body: object) =>
+      request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+    const response = await post("/admin-app/auth/onboarding", { token: "123456", firstName: "Jane", lastName: "Doe" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { id: "user-id" }, message: "Onboarding Successful" });
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), "123456");
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), "user-id", {
+      firstName: "Jane",
+      lastName: "Doe",
+      email: { address: "admin@example.com", isVerified: true },
+    });
+    expect((await post("/admin-app/auth/onboarding", { token: "123456" })).status).toBe(422);
+    expect((await post("/admin-app/auth/register", {})).status).toBe(404);
+    expect((await post("/admin-app/auth/verify", {})).status).toBe(404);
+    expect((await post("/web-app/auth/register", {})).status).toBe(422);
+  });
+
+  it("only permits profile uploads for the authenticated user", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "own-id", userType: "admin", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const getUser = vi.spyOn(UserRepo, "getById").mockResolvedValue({ isSuspended: false } as never);
+    vi.spyOn(UserRepo, "update").mockResolvedValue({} as never);
+    vi.spyOn(UserUtils, "sanitize").mockReturnValue({} as never);
+    const upload = vi.spyOn(CloudinaryService, "upload").mockResolvedValue({
+      status: "success",
+      data: { fileId: "id", fileName: "profile.png", url: "https://example.com/profile.png" },
+    });
+    const post = (entityId: string, root = "admin-app") => {
+      const body = new FormData();
+      body.set("entityName", "user");
+      body.set("useCase", "profile");
+      body.set("entityId", entityId);
+      body.set("file", new Blob(["image"], { type: "image/png" }), "profile.png");
+      return request(`/${root}/utils/upload`, { method: "POST", body });
+    };
+
+    const forbidden = await post("other-id");
+    expect(forbidden.status).toBe(403);
+    expect(await forbidden.json()).toMatchObject({ message: "Cannot upload for another user" });
+    expect(getUser).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect((await post("own-id")).status).toBe(200);
+    expect(upload).toHaveBeenCalledOnce();
+    expect((await post("other-id", "web-app")).status).toBe(403);
+    expect((await post("own-id", "web-app")).status).toBe(200);
+    getUser.mockResolvedValueOnce(null);
+    expect((await post("own-id")).status).toBe(400);
+    expect(upload).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires an admin account and the relevant role permission", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const permission = String(req.headers.atk ?? "");
+      const user = {
+        id: "1",
+        userType: permission === "ordinary-user" ? "user" : "admin",
+        roles: [{ permissions: [permission] }],
+      };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+
+    expect((await request("/admin-app/roles/permissions", { headers: { atk: "ordinary-user" } })).status).toBe(403);
+    expect((await request("/admin-app/roles/permissions", { headers: { atk: "unrelated" } })).status).toBe(403);
+    expect(
+      (await request("/admin-app/roles/permissions", { headers: { atk: generalAdminPermissionCodes.viewPermissions } })).status
+    ).toBe(200);
+    expect((await request("/admin-app/roles/permissions", { headers: { atk: "sys:adm:*" } })).status).toBe(200);
+    expect((await request("/admin-app/roles/permissions", { headers: { atk: generalAdminPermissionCodes.all } })).status).toBe(
+      200
+    );
+    expect((await request("/admin-app/pools")).status).toBe(404);
+  });
+
+  it("enforces view and manage role permissions independently", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { userType: "admin", roles: [{ permissions: [String(req.headers.atk)] }] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(RoleService, "getRoles").mockResolvedValueOnce({
+      data: { data: [], count: 0, page: 2, limit: 5 },
+      message: "Roles retrieved",
+    });
+    const create = vi.spyOn(RoleService, "createCustomRole").mockResolvedValueOnce({
+      data: {} as never,
+      message: "Role created",
+    });
+    const input = JSON.stringify({ name: "Ops", description: "Operations", permissions: ["ad:rls:vw"] });
+
+    expect(
+      (await request("/admin-app/roles?page=2&limit=5", { headers: { atk: generalAdminPermissionCodes.viewRoles } })).status
+    ).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({ page: 2, limit: 5 })
+    );
+    const post = (permission: string) =>
+      request("/admin-app/roles", {
+        method: "POST",
+        headers: { "content-type": "application/json", atk: permission },
+        body: input,
+      });
+    expect((await post(generalAdminPermissionCodes.viewRoles)).status).toBe(403);
+    expect((await post(generalAdminPermissionCodes.manageRoles)).status).toBe(200);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("enforces user permissions, scopes admin lists, and wires management routes", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "1", userType: "admin", roles: [{ permissions: [String(req.headers.atk)] }] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(AdminAccountService, "getAdmins").mockResolvedValue({
+      data: { data: [], count: 0, page: 1, limit: 10 },
+      message: "Admins retrieved",
+    });
+    const suspend = vi.spyOn(AdminAccountService, "suspendUser").mockResolvedValue({ data: {} as never, message: "Suspended" });
+    const activate = vi.spyOn(AdminAccountService, "activateUser").mockResolvedValue({ data: {} as never, message: "Activated" });
+    const resend = vi.spyOn(AdminAccountService, "resendAdminInvite").mockResolvedValue({ data: {} as never, message: "Sent" });
+    const roles = vi.spyOn(AdminAccountService, "setUserRoles").mockResolvedValue({ data: {} as never, message: "Updated" });
+    const invite = vi.spyOn(AdminAccountService, "inviteAdmin").mockResolvedValue({ data: {} as never, message: "Sent" });
+    const photo = vi.spyOn(UserService, "removeMyPicture").mockResolvedValue({ data: {} as never, message: "Removed" });
+    const view = { atk: generalAdminPermissionCodes.viewUsers };
+    const manage = { atk: generalAdminPermissionCodes.manageUsers };
+    const userId = "507f1f77bcf86cd799439012";
+    expect((await request("/admin-app/users/all-admins?userType=user&page=2", { headers: view })).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ userType: "admin", page: 2 }));
+    expect((await request("/admin-app/users/all-admins", { headers: manage })).status).toBe(403);
+    for (const action of ["suspend", "activate", "resend-invite"]) {
+      expect((await request(`/admin-app/users/${userId}/${action}`, { headers: view })).status).toBe(403);
+      expect((await request(`/admin-app/users/invalid/${action}`, { headers: manage })).status).toBe(422);
+      expect((await request(`/admin-app/users/${userId}/${action}`, { headers: manage })).status).toBe(200);
+    }
+    expect(suspend).toHaveBeenCalledOnce();
+    expect(activate).toHaveBeenCalledOnce();
+    expect(resend).toHaveBeenCalledOnce();
+    const jsonHeaders = { ...manage, "content-type": "application/json" };
+    const roleIds = ["507f1f77bcf86cd799439011"];
+    expect(
+      (
+        await request("/admin-app/users/invalid/set-roles", {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ roleIds }),
+        })
+      ).status
+    ).toBe(422);
+    expect(
+      (
+        await request(`/admin-app/users/${userId}/set-roles`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ roleIds: [] }),
+        })
+      ).status
+    ).toBe(422);
+    expect(
+      (
+        await request(`/admin-app/users/${userId}/set-roles`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ roleIds }),
+        })
+      ).status
+    ).toBe(200);
+    expect(roles).toHaveBeenCalledWith(expect.anything(), userId, { roleIds });
+    expect(
+      (
+        await request("/admin-app/users", {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify({ emailAddress: "admin@example.com", roleIds }),
+        })
+      ).status
+    ).toBe(200);
+    expect(invite).toHaveBeenCalledOnce();
+    expect((await request("/admin-app/users/profile-photo", { method: "DELETE", headers: view })).status).toBe(200);
+    expect(photo).toHaveBeenCalledOnce();
+  });
+
+  it("lists only regular users with the view-users permission", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const permission = String(req.headers.atk ?? "");
+      const user = {
+        id: "1",
+        userType: permission === "ordinary-user" ? "user" : "admin",
+        roles: [{ permissions: [permission] }],
+      };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(UserService, "getUsers").mockResolvedValue({
+      data: { data: [], count: 0, page: 2, limit: 5 },
+      message: "Users retrieved",
+    });
+    const path = "/admin-app/users/all-users";
+    expect((await request(path, { headers: { atk: "ordinary-user" } })).status).toBe(403);
+    expect((await request(path, { headers: { atk: generalAdminPermissionCodes.manageUsers } })).status).toBe(403);
+    expect((await request(`${path}?page=invalid`, { headers: { atk: generalAdminPermissionCodes.viewUsers } })).status).toBe(422);
+    const response = await request(`${path}?page=2&limit=5&userType=admin&unexpected=value`, {
+      headers: { atk: generalAdminPermissionCodes.viewUsers },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ message: "Users retrieved", data: { page: 2, limit: 5 } });
+    expect(list).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({ userType: "user", page: 2, limit: 5 })
+    );
+    expect(list.mock.calls[0][1]).not.toHaveProperty("unexpected");
+  });
+
+  it("uses a separate refresh cookie and passes admin context to auth and user routes", async () => {
+    const login = vi.spyOn(AuthService, "loginWithPassword").mockResolvedValueOnce({
+      data: { authToken: "access", refreshToken: "refresh" },
+      message: "Logged in",
+    });
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "1", userType: "admin", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const update = vi.spyOn(UserService, "updateMyProfile").mockResolvedValueOnce({ data: {} as never, message: "Updated" });
+
+    const response = await request("/admin-app/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ emailAddress: "admin@example.com", password: "Password1!" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain("adminrtk=refresh");
+    expect(login).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({ emailAddress: "admin@example.com" })
+    );
+    const refresh = vi.spyOn(AuthService, "refreshAuthToken").mockResolvedValueOnce({
+      data: { authToken: "new-access" },
+      message: "Refreshed",
+    });
+    expect(
+      (await request("/admin-app/auth/refresh-token", { headers: { cookie: "webrtk=other; adminrtk=refresh" } })).status
+    ).toBe(200);
+    expect(refresh).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), "refresh");
+
+    const profile = await request("/admin-app/users/profile", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ firstName: "Admin", lastName: "User" }),
+    });
+    expect(profile.status).toBe(200);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), {
+      firstName: "Admin",
+      lastName: "User",
+    });
+  });
+});

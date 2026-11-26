@@ -20,8 +20,9 @@
     "packages/*"
   ],
   "scripts": {
-    "packages:install": "pnpm install --filter ./packages/config... --filter ./packages/core... --filter ./packages/email... --filter ./packages/runtime... --filter ./packages/migration-core...",
-    "cp": "pnpm --filter ./apps/cp-server"
+    "packages:install": "pnpm install --filter ./packages/config... --filter ./packages/core... --filter ./packages/email... --filter ./packages/runtime...",
+    "cp": "pnpm --filter ./apps/cp-server",
+    "migrate": "tsx --tsconfig apps/cp-server/tsconfig.json apps/cp-server/src/scripts/migrate.ts"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "catalog:",

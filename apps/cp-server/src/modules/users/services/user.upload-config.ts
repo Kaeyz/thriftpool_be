@@ -1,3 +1,4 @@
+import { AppError, StatusCodes } from "@packages/core/res-config";
 import type { ISUser } from "../common/user.dto";
 import { USER_NOT_FOUND, USER_ACCOUNT_SUSPENDED } from "../common/user.res";
 import { UserRepo } from "../db/user.repo";
@@ -17,6 +18,10 @@ export const userUploadConfig: EntityConfig<string, string, ISUser> = {
         maxSizeMB: 2,
       },
       validate: async (ctx, entityId) => {
+        if (entityId !== ctx.loggedInUser?.id) {
+          throw new AppError(StatusCodes.UNAUTHORIZED, "Cannot upload for another user");
+        }
+
         const response = { status: true, message: "Is Valid" };
         const user = await UserRepo.getById(ctx, entityId);
         if (!user) {

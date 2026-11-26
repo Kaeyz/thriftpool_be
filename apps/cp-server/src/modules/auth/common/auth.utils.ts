@@ -24,6 +24,7 @@ export class AuthUtils {
     const keys: Record<RequestSource, string> = {
       system: "sys",
       "web-app": "web",
+      "admin-app": "admin",
     };
 
     return `${keys[ctx?.requestSource]}rtk`;

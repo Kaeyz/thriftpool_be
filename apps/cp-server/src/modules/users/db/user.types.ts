@@ -5,11 +5,11 @@ import type { UserType } from "../common/user.dto";
 import type { UserSchema } from "../zod/user.zod";
 
 export type IUser = {
-  firstName: string;
-  lastName: string;
+  firstName?: string;
+  lastName?: string;
   email: Email;
   phoneNumber: PhoneNumber;
-  profilePhoto: MediaFile;
+  profilePhoto: MediaFile | null;
   isSuspended: boolean;
   userType: UserType;
   roles: string[];

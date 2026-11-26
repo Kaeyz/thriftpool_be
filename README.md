@@ -73,23 +73,69 @@ pnpm cp dev
 
 Environment variables are defined in `.env` files (either at root of each service).
 
+The admin API is available under `/admin-app`, with its own API documentation at
+`/admin-app/docs` outside production. Authenticated admin endpoints require an
+admin account, and role-management endpoints require the corresponding admin
+permission.
+
+On startup, the server ensures the default admin role and super admin exist.
+Set the super-admin address in [`admin.ts`](./apps/cp-server/src/config/admin.ts)
+before starting the server; a newly created account receives an onboarding email.
+
 ### Invoice and transaction references
 
 New pool invoices and transactions receive immutable, unique `ref` values prefixed
 `PNV-` and `TXN-`, respectively. A transaction's existing `reference` remains a
 separate, user-supplied payment reference.
 
-### Database migrations
+### Importing the legacy database
 
-The reusable [migration runner](./packages/migration-core/README.md) tracks
-migration and item-level outcomes in the application's database. The
-`cp-server` runner is in [`src/migration`](./apps/cp-server/src/migration/).
-Register migrations in its `runner.ts`; its example migration is deliberately
-not registered. From the repository root, run `pnpm cp migrate:local` to load
-`apps/cp-server/.env`, or `pnpm cp migrate` with the server environment already
-set. These commands require workspace dependencies and TypeScript source.
-The runner uses the same database configuration as `cp-server`, including all
-variables required by its existing `getKeys()` configuration.
+Set full MongoDB
+connection URIs, including database names, in `OLD_DATABASE_URI` and
+`NEW_DATABASE_URI`. The old database should be read-only; the destination must
+support MongoDB transactions (a replica set or sharded cluster). Pause writes to
+the old data and do not run imports concurrently. Back up the destination first.
+
+Run the users import before importing any pools:
+
+```bash
+pnpm migrate users
+```
+
+The script reuses destination users with matching email addresses, without
+changing them. New users retain supported bcrypt passwords and verification
+status; inactive users become suspended. Unsupported passwords and malformed
+records stop the import. Tokens and PINs are not copied.
+
+For each pool, set `POOL_ID` to the old pool ID, `COMMUNITY_ID` to the new
+community ID, `PAYMENT_MODE` to `direct_payment` or `via_pool_account`,
+`PAYMENT_DEADLINE_VALUE` to a non-negative integer, and
+`PAYMENT_DEADLINE_UNIT` to `day` or `week`. For `via_pool_account`, also set
+`POOL_BANK_ACCOUNT_ID` to an existing destination bank account owned by the pool
+owner and using the pool currency. Then run:
+
+```bash
+pnpm migrate pool
+```
+
+Each command commits all destination writes in one transaction or aborts them
+on error. The scripts maintain a `legacy_migration_mappings` collection to make
+reruns safe; use the same old database URI host and database name on reruns.
+Existing community memberships and bank accounts are reused where possible.
+
+Started pools can only be imported as direct-payment pools. They require a
+start date, accepted members with valid bank accounts, one contribution per
+slot, and a consistent sequence of cycle states. Each contribution must identify
+the member at its position, and payments must identify that member as receiver.
+Each contribution amount must equal the pool's per-payer amount.
+The script creates invoices for every other slot, including pending invoices for
+scheduled turns, and imports approved payments and their bank-account history.
+Uploaded payments become pending approval. Payment `updatedAt` is used as the
+best available completion timestamp; cycle dates and invoice deadlines are
+derived from the legacy start date, interval and supplied deadline. These
+derived values should be reviewed after import. Unresolved users, invitations
+without users, inconsistent history and unsupported account details abort the
+import instead of being silently skipped.
 
 ---
 

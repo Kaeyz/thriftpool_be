@@ -2,6 +2,8 @@ import type { z } from "zod";
 import type {
   IPUserSchema,
   ISUserSchema,
+  AdminInviteInputSchema,
+  SetRoleSchema,
   UpdateMyEmailSchema,
   UpdateMyNotificationPreferenceSchema,
   UpdateMyPasswordSchema,
@@ -13,6 +15,8 @@ import type {
 
 export type ISUser = z.infer<typeof ISUserSchema>;
 export type IPUser = z.infer<typeof IPUserSchema>;
+export type AdminInviteInput = z.infer<typeof AdminInviteInputSchema>;
+export type SetRoleInput = z.infer<typeof SetRoleSchema>;
 
 export type UserType = z.infer<typeof UserTypeSchema>;
 export type UserSortKey = z.infer<typeof UserSortKeySchema>;

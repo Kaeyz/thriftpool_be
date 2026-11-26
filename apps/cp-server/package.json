@@ -13,8 +13,6 @@
     "build": "tsup",
     "start:local": "node --env-file=.env dist/index.js",
     "start": "node dist/index.js",
-    "migrate": "tsx src/migration/runner.ts",
-    "migrate:local": "tsx --env-file=.env src/migration/runner.ts",
     "clean": "rm -rf dist",
     "test": "vitest run",
     "test:ui": "vitest --ui",
@@ -36,7 +34,6 @@
   },
   "dependencies": {
     "@packages/core": "workspace:*",
-    "@packages/migration-core": "workspace:*",
     "@packages/runtime": "workspace:*",
     "@packages/email": "workspace:*",
     "bcryptjs": "catalog:",

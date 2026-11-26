@@ -5,22 +5,27 @@ import { IPUserSchema } from "../zod/user.zod";
 import { User } from "./user.model";
 import type { IUserInput, UserDoc } from "./user.types";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import type { IPRole } from "@/modules/roles/common/role.dto";
+import { IPRoleSchema } from "@/modules/roles/common/role.zod";
+
+const roleProjection = parseSelectFromSchema(IPRoleSchema);
 
 export class UserRepo {
   static async create(ctx: Ctx, data: IUserInput): Promise<UserDoc> {
-    return new User(data).save({ session: ctx?.session }) as unknown as UserDoc;
+    const user = await new User(data).save({ session: ctx?.session });
+    return user.populate<{ roles: IPRole[] }>({ path: "roles", select: roleProjection }) as unknown as UserDoc;
   }
 
   static getByEmail(ctx: Ctx, emailAddress: string): Promise<UserDoc | null> {
-    return User.findOne({ "email.address": emailAddress }, {}, { session: ctx?.session });
+    return User.findOne<UserDoc>({ "email.address": emailAddress }, {}, { session: ctx?.session });
   }
 
   static getById(ctx: Ctx, id: string): Promise<UserDoc | null> {
-    return User.findById(id, {}, { session: ctx?.session });
+    return User.findById<UserDoc>(id, {}, { session: ctx?.session });
   }
 
   static getByToken(ctx: Ctx, token: string): Promise<UserDoc | null> {
-    return User.findOne({ "token.value": token, "token.expiry": { $gt: Date.now() } }, {}, { session: ctx?.session });
+    return User.findOne<UserDoc>({ "token.value": token, "token.expiry": { $gt: Date.now() } }, {}, { session: ctx?.session });
   }
 
   static async getAll(ctx: Ctx, query: GetUsersQuery) {
@@ -63,6 +68,6 @@ export class UserRepo {
   }
 
   static update(ctx: Ctx, id: string, data: IUserInput): Promise<UserDoc | null> {
-    return User.findByIdAndUpdate(id, data, { new: true, session: ctx?.session });
+    return User.findByIdAndUpdate<UserDoc>(id, data, { new: true, session: ctx?.session });
   }
 }

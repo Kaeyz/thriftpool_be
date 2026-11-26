@@ -2,6 +2,7 @@ import { AppError, StatusCodes } from "@packages/core/res-config";
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { authenticateHttp, validateHttpCommunity } from "./http-headers";
+import { authorizeAdmin } from "@/lib/ctx/auth";
 import type { AuthorizeRoleRes } from "@/lib/ctx/ctx.types";
 import { validateCommunityRole } from "@/modules/communities/services/community.ctx";
 import type { ISUser } from "@/modules/users/common/user.dto";
@@ -10,7 +11,7 @@ type BaseCtxConfig = {
   authenticate?: boolean;
   requireCommunity?: boolean;
   dbTransaction?: boolean;
-  roleConfig?: { community?: string[] };
+  roleConfig?: { community?: string[]; admin?: string[] };
 };
 
 type CtxConfig = BaseCtxConfig | ((req: Request) => BaseCtxConfig);
@@ -23,6 +24,10 @@ export const useApiCtx = (config: CtxConfig) => {
       const { dbTransaction, authenticate, requireCommunity, roleConfig } = resolvedConfig;
       let user: ISUser | null = null;
       if (authenticate) user = await authenticateHttp(req, res);
+      if ((authenticate && req.ctx.requestSource === "admin-app") || roleConfig?.admin) {
+        if (!user) throw new AppError(StatusCodes.UNAUTHORIZED, "User must be an admin");
+        await authorizeAdmin(user, roleConfig?.admin);
+      }
 
       let authorizeCommunityRes: AuthorizeRoleRes | null = null;
 

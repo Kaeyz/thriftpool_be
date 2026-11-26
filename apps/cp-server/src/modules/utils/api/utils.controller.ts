@@ -2,7 +2,7 @@ import { currencies } from "@packages/core/currencies";
 import { getApiSuccessResponse } from "@packages/runtime/http";
 import type { Request, Response } from "express";
 import { UtilsService } from "../services/utils.service";
-import { webAppSchemas } from "@/api-docs/config/schemas";
+import { adminAppSchemas, webAppSchemas } from "@/api-docs/config/schemas";
 
 export class UtilsController {
   static async uploadFile(req: Request, res: Response) {
@@ -16,7 +16,7 @@ export class UtilsController {
   }
 
   static async getApiSchema(req: Request, res: Response) {
-    const serviceResponse = { data: webAppSchemas };
+    const serviceResponse = { data: req.ctx.requestSource === "admin-app" ? adminAppSchemas : webAppSchemas };
     return getApiSuccessResponse(res, serviceResponse);
   }
 

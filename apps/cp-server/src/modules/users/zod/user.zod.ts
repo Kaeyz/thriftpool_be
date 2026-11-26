@@ -9,6 +9,7 @@ import {
 } from "@packages/core/zod-schemas";
 import * as z from "zod";
 import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
+import { IPRoleSchema } from "@/modules/roles/common/role.zod";
 
 export const UserTypeSchema = z.enum(["user", "admin"]);
 export const NotificationPreferenceSchema = z.object({
@@ -18,13 +19,14 @@ export const NotificationPreferenceSchema = z.object({
 
 export const UserSchema = z.object({
   id: z.string(),
-  firstName: z.string(),
-  lastName: z.string(),
+  firstName: z.string().optional(),
+  lastName: z.string().optional(),
   email: EmailSchema,
   phoneNumber: PhoneNumberSchema,
-  profilePhoto: MediaFileSchema,
+  profilePhoto: MediaFileSchema.nullish(),
   isSuspended: z.boolean(),
   userType: UserTypeSchema,
+  roles: z.array(IPRoleSchema),
   password: z.string(),
   token: TokenSchema,
   notificationPreference: NotificationPreferenceSchema,
@@ -32,7 +34,28 @@ export const UserSchema = z.object({
   updatedAt: z.number(),
 });
 
-export const IPUserSchema = UserSchema.pick({ id: true, firstName: true, lastName: true, email: true });
+export const AdminInviteInputSchema = z.object({
+  emailAddress: FieldSchemas.emailSchema("Email Address"),
+  roleIds: z.array(FieldSchemas.dbIdSchema("roleId")).min(1, { message: "At least one role is required" }),
+});
+
+export const SetRoleSchema = z.object({
+  roleIds: z.array(FieldSchemas.dbIdSchema("roleId")).min(1, { message: "At least one role is required" }),
+});
+
+export const UserParamsSchema = z.object({
+  id: FieldSchemas.dbIdSchema("userId"),
+});
+
+export const IPUserSchema = UserSchema.pick({
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  roles: true,
+  userType: true,
+  isSuspended: true,
+});
 
 export const ISUserSchema = UserSchema.omit({
   token: true,
@@ -41,7 +64,7 @@ export const ISUserSchema = UserSchema.omit({
 });
 
 export const UsersQueryResponse = z.object({
-  data: z.array(UserSchema),
+  data: z.array(IPUserSchema),
   count: z.int(),
   page: z.int(),
   limit: z.int(),

@@ -13,6 +13,7 @@ export const fileUploadConfigs: Partial<Record<string, EntityConfig<string, stri
 
 const sourceConfigs: Record<RequestSource, string[]> = {
   "web-app": ["user", "community", "transaction"],
+  "admin-app": ["user"],
   system: [],
 };
 

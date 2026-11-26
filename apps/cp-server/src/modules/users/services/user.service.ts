@@ -12,6 +12,7 @@ import * as resp from "../common/user.res";
 import { UserRepo } from "../db/user.repo";
 import { UserUtils } from "./user.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { CloudinaryService } from "@/lib/file-upload/cloudinary";
 import { emailService } from "@/lib/helpers/email";
 import type { LoginInput, ResetPasswordInput } from "@/modules/auth/common/auth.dto";
 
@@ -53,7 +54,7 @@ export class UserService {
     user = await UserRepo.update(ctx, user.id, { token });
     if (!user) throw new AppError(StatusCodes.BAD_REQUEST, resp.USER_NOT_FOUND);
 
-    await emailService.send("forgotPassword", user.email.address, { name: user.firstName, token: user.token.value });
+    await emailService.send("forgotPassword", user.email.address, { name: "there", token: user.token.value });
     return { message: resp.TOKEN_SENT };
   }
 
@@ -64,7 +65,7 @@ export class UserService {
     const user = await UserRepo.update(ctx, userId, { token });
     if (!user) throw new AppError(StatusCodes.BAD_REQUEST, resp.USER_NOT_FOUND);
 
-    await emailService.send("verifyAccount", user.email.address, { name: user.firstName, token: user.token.value });
+    await emailService.send("verifyAccount", user.email.address, { name: "there", token: user.token.value });
     return { message: resp.TOKEN_SENT };
   }
 
@@ -98,7 +99,7 @@ export class UserService {
 
   static async getUsers(ctx: Ctx, query: GetUsersQuery) {
     const data = await UserRepo.getAll(ctx, query);
-    return { data };
+    return { data, message: resp.USERS_RETRIEVED };
   }
 
   static async updateMyProfile(ctx: Ctx, newProfile: UpdateMyProfileInput) {
@@ -109,6 +110,17 @@ export class UserService {
     });
     if (!user) throw new AppError(StatusCodes.BAD_REQUEST, resp.USER_NOT_FOUND);
     return { data: UserUtils.sanitize(user), message: resp.PROFILE_UPDATED };
+  }
+
+  static async removeMyPicture(ctx: Ctx) {
+    const user = UserUtils.validateUser(await UserRepo.getById(ctx, ctx.loggedInUser?.id || ""), {});
+    if (user.profilePhoto && !user.profilePhoto.fileId && (user.profilePhoto.url || user.profilePhoto.fileName)) {
+      throw new AppError(StatusCodes.BAD_REQUEST, "Profile photo has no storage ID");
+    }
+    if (user.profilePhoto?.fileId) await CloudinaryService.deleteImage(user.profilePhoto.fileId);
+    const updatedUser = await UserRepo.update(ctx, user.id, { profilePhoto: null });
+    if (!updatedUser) throw new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND);
+    return { data: UserUtils.sanitize(updatedUser), message: resp.PROFILE_PHOTO_REMOVED };
   }
 
   static async updateMyEmail(ctx: Ctx, newEmail: UpdateMyEmailInput) {

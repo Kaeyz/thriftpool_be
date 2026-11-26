@@ -1,9 +1,11 @@
-import { addVirtualId } from "@packages/core/database";
+import { addVirtualId, isPathSelected, parseSelectFromSchema, transform } from "@packages/core/database";
 import { emailField, mediaFileField, phoneNumberField, tokenField } from "@packages/core/db-fields";
-import type { Model } from "mongoose";
+import type { Model, Query } from "mongoose";
 import { Schema, models, model } from "mongoose";
 import { UserTypeSchema } from "../zod/user.zod";
 import type { IUser } from "./user.types";
+import { ROLES } from "@/lib/definitions";
+import { IPRoleSchema } from "@/modules/roles/common/role.zod";
 
 const UserSchema: Schema = new Schema(
   {
@@ -11,6 +13,7 @@ const UserSchema: Schema = new Schema(
     lastName: String,
     otherNames: String,
     email: emailField,
+    roles: [{ type: Schema.Types.ObjectId, ref: ROLES }],
     phoneNumber: phoneNumberField,
     profilePhoto: mediaFileField,
     isSuspended: { type: Boolean, default: false },
@@ -44,5 +47,14 @@ UserSchema.index({ otherNames: 1 });
 UserSchema.index({ customId: 1 });
 UserSchema.index({ "email.address": 1 });
 UserSchema.index({ "phone.number": 1 });
+
+const autoPopulate = function (this: Query<unknown, unknown>, next: () => void) {
+  if (isPathSelected(this.projection(), "roles")) {
+    this.populate([{ transform, path: "roles", select: parseSelectFromSchema(IPRoleSchema) }]);
+  }
+  next();
+};
+
+UserSchema.pre("findOne", autoPopulate).pre("findOneAndUpdate", autoPopulate).pre("find", autoPopulate);
 
 export const User: Model<IUser> = models["users"] || model<IUser>("users", UserSchema);

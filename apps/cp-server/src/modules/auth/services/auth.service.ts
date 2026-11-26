@@ -1,9 +1,9 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { AuthData, CreateUserInput, LoginInput, ResetPasswordInput } from "../common/auth.dto";
+import type { AdminOnboardingInput, AuthData, CreateUserInput, LoginInput, ResetPasswordInput } from "../common/auth.dto";
 import { AuthUtils } from "../common/auth.utils";
 import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
-import { UserAccountService, UserService } from "@/modules/users";
+import { AdminAccountService, UserAccountService, UserService } from "@/modules/users";
 
 // Measured In Hours
 const tokenExpiryPeriod = getKeys().appEnv === "prod" ? 0.04 : 1;
@@ -26,6 +26,9 @@ export class AuthService {
   }
   static async registerUser(ctx: Ctx, newUser: CreateUserInput) {
     return UserAccountService.createUser(ctx, newUser);
+  }
+  static async adminOnboarding(ctx: Ctx, userData: AdminOnboardingInput) {
+    return AdminAccountService.tokenOnboarding(ctx, userData);
   }
   static async initiateForgot(ctx: Ctx, emailAddress: string) {
     return UserService.initiateForgot(ctx, emailAddress);

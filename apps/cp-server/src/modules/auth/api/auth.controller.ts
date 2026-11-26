@@ -13,6 +13,11 @@ export class AuthController {
     return getApiSuccessResponse(res, serviceResponse);
   }
 
+  static async adminOnboarding(req: Request, res: Response) {
+    const serviceResponse = await AuthService.adminOnboarding(req.ctx, req.body);
+    return getApiSuccessResponse(res, serviceResponse);
+  }
+
   static async loginWithPassword(req: Request, res: Response) {
     const serviceResponse = await AuthService.loginWithPassword(req.ctx, req.body);
     const tokenKey = AuthUtils.getRefreshTokenKey(req.ctx);

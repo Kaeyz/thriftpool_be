@@ -10,3 +10,9 @@ export const emailService = new EmailService<Platform.Community>(Platform.Commun
   appEnv: appEnv,
   discordService,
 });
+
+export const adminEmailService = new EmailService<Platform.Admin>(Platform.Admin, {
+  apiKey: resendApiKey,
+  appEnv,
+  discordService,
+});

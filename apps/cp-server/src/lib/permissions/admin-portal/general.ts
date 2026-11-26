@@ -1,0 +1,53 @@
+export const generalAdminPermissionCodes = {
+  viewPermissions: "ad:per:vw",
+  viewRoles: "ad:rls:vw",
+  manageRoles: "ad:rls:mg",
+  viewUsers: "ad:usr:vw",
+  manageUsers: "ad:usr:mg",
+  viewPricingPlans: "ad:prn:vw",
+  managePricingPlans: "ad:prn:mg",
+  all: "ad:gen:*",
+};
+
+export const generalAdminPermissionsData = [
+  {
+    label: "View Permissions",
+    code: generalAdminPermissionCodes.viewPermissions,
+    description: "View all permissions",
+  },
+  {
+    label: "View Roles",
+    code: generalAdminPermissionCodes.viewRoles,
+    description: "View all roles",
+  },
+  {
+    label: "Manage Roles",
+    code: generalAdminPermissionCodes.manageRoles,
+    description: "Create, update, or delete roles",
+  },
+  {
+    label: "View Users",
+    code: generalAdminPermissionCodes.viewUsers,
+    description: "View all users",
+  },
+  {
+    label: "Manage Users",
+    code: generalAdminPermissionCodes.manageUsers,
+    description: "Create, update, or suspend users",
+  },
+  {
+    label: "View Pricing Plans",
+    code: generalAdminPermissionCodes.viewPricingPlans,
+    description: "View all pricing plans",
+  },
+  {
+    label: "Manage Pricing Plans",
+    code: generalAdminPermissionCodes.managePricingPlans,
+    description: "Create, update, or delete Pricing Plans",
+  },
+  {
+    label: "General Config Admin",
+    code: generalAdminPermissionCodes.all,
+    description: "Admin access to General module",
+  },
+];

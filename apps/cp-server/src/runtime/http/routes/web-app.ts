@@ -2,7 +2,7 @@ import { setupRouteAuth, setupDocs } from "@packages/core/route-config";
 import type { Router } from "express";
 import docsConfig from "@/api-docs/config/config";
 import { getKeys } from "@/config/keys";
-import { webAppAuthRouter } from "@/modules/auth/api/auth.routes";
+import { webAppAuthRouter } from "@/modules/auth/api/auth.web-routes";
 import { webAppBankAccountHistoryRouter } from "@/modules/bank-account-history/api/bank-account-history.routes";
 import { webAppBankAccountRouter } from "@/modules/bank-accounts/api/bank-account.routes";
 import { webAppCommunityRouter } from "@/modules/communities/api/community.routes";
