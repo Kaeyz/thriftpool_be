@@ -1,6 +1,7 @@
 import { parseSelectFromSchema } from "@packages/core/database";
 import { buildPagination, buildSortObject } from "@packages/core/db-query";
 import type { GetAllOptions } from "@packages/core/types";
+import { transformIds } from "@packages/core/validation";
 import type { GetPoolSlotQuery, IPPoolSlot } from "../../common/pool-slot.dto";
 import { IPPoolSlotSchema } from "../../zod/pool-slot.zod";
 import { PoolSlot } from "../models/pool-slot.model";
@@ -66,14 +67,17 @@ export class PoolSlotRepo {
   }
 
   static async getAll(ctx: Ctx, query: GetPoolSlotQuery, options: GetAllOptions = {}) {
-    const { sortKey, sortDir, poolId } = query;
+    const { sortKey, sortDir, poolId, poolIds } = query;
 
     const { skip, page, limit } = buildPagination(query.page, query.limit);
     const sort = buildSortObject(sortKey, sortDir);
 
     const queryObject: Record<string, unknown> = {};
 
-    if (poolId) queryObject.pool = poolId;
+    if (poolIds) queryObject.pool = { $in: transformIds(poolIds) };
+    if (poolId) {
+      queryObject.pool = poolIds ? { $in: transformIds(poolIds), $eq: poolId } : poolId;
+    }
 
     const countQuery = PoolSlot.countDocuments(queryObject, { session: ctx?.session });
     const dataQuery = PoolSlot.find<IPPoolSlot>(queryObject, null, { session: ctx?.session }).select(

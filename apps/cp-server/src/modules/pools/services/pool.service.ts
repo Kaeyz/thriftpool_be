@@ -8,6 +8,7 @@ import { PoolRepo } from "../db/repo/pool.repo";
 import type { IPoolInput } from "../db/types/pool.types";
 import { PoolUtils } from "./pool.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { CommunityMemberService } from "@/modules/community-members";
 import { PoolInvoiceService } from "@/modules/pool-invoices";
 import type { PoolInvoiceCreateInput } from "@/modules/pool-invoices/common/pool-invoice.dto";
@@ -21,7 +22,11 @@ export class PoolService {
 
   static async createPool(ctx: Ctx, newPool: PoolInput) {
     const memberId = ctx?.communityMember?.id || "";
-    const communityId = ctx?.community?.id || "";
+    const communityId = ctx?.community?.id;
+    if (!communityId) throw new AppError(StatusCodes.UNAUTHORIZED, "Community subscription is required");
+
+    const { count } = await PoolRepo.getAll(ctx, { communityId, page: 1, limit: 1 });
+    assertPlanLimit(ctx, "noOfPools", count);
 
     const poolInput: IPoolInput = {
       community: communityId,

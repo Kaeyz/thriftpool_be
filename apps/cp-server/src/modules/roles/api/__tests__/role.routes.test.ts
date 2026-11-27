@@ -2,7 +2,7 @@ import type { Router } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RoleInputSchema, RolesQueryInputSchema } from "../../common/role.zod";
 import { AdminAppRoleSchemas } from "../role.admin-schema";
-import { AP_RoleRouter } from "../role.routes";
+import { adminAppRoleRouter } from "../role.routes";
 import { useApiCtx } from "@/runtime/http/config/http-context";
 
 vi.mock("@/runtime/http/config/http-context", () => ({
@@ -16,12 +16,12 @@ const createRouter = () => ({
   delete: vi.fn(),
 });
 
-describe("AP_RoleRouter", () => {
+describe("adminAppRoleRouter", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("registers authenticated role and permission endpoints", () => {
     const router = createRouter();
-    AP_RoleRouter("/p", router as unknown as Router);
+    adminAppRoleRouter("/p", router as unknown as Router);
 
     expect(router.get.mock.calls.map(([path]) => path)).toEqual(["/p/roles/permissions", "/p/roles"]);
     expect(router.put.mock.calls.map(([path]) => path)).toEqual(["/p/roles/:id"]);

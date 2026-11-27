@@ -11,7 +11,13 @@ export const UserInCommunityMemberSchema = ISUserSchema.pick({
   email: true,
   profilePhoto: true,
 });
-export const CommunityInCommunityMemberSchema = ISCommunitySchema.pick({ id: true, name: true, key: true, logo: true });
+export const CommunityInCommunityMemberSchema = ISCommunitySchema.pick({
+  id: true,
+  name: true,
+  key: true,
+  logo: true,
+  planType: true,
+});
 
 export const CommunityMemberStatusSchema = z.enum(["active", "suspended", "rejected", "removed", "left"]);
 export const CommunityMemberRoleSchema = z.enum(["owner", "admin", "member"]);

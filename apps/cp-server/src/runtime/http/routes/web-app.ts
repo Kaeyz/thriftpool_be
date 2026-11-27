@@ -11,6 +11,8 @@ import { webAppCommunityMemberRouter } from "@/modules/community-members/api/com
 import { webAppPoolInvoiceRouter } from "@/modules/pool-invoices/api/pool-invoice.routes";
 import { webAppPoolSlotRouter } from "@/modules/pools/api/pool-slot.routes";
 import { webAppPoolRouter } from "@/modules/pools/api/pool.routes";
+import { webAppPricingPlanRouter } from "@/modules/pricing-plans/api/pricing-plan.route";
+import { webAppSubscriptionRouter } from "@/modules/subscriptions/api/subscription.routes";
 import { webAppTransactionRouter } from "@/modules/transactions/api/transaction.routes";
 import { webAppUserRouter } from "@/modules/users/api/user.routes";
 import { webAppUtilsRouter } from "@/modules/utils/api/utils.routes";
@@ -36,6 +38,8 @@ export const setupWebAppRoutes = (router: Router) => {
   router = webAppCommunityInviteRouter(rootPath, router);
   router = webAppCommunityMemberRouter(rootPath, router);
   router = webAppPoolRouter(rootPath, router);
+  router = webAppPricingPlanRouter(rootPath, router);
+  router = webAppSubscriptionRouter(rootPath, router);
   router = webAppPoolSlotRouter(rootPath, router);
   router = webAppPoolInvoiceRouter(rootPath, router);
   router = webAppTransactionRouter(rootPath, router);

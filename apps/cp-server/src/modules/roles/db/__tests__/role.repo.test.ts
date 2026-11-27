@@ -1,22 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getRoleSchema } from "../role";
 import { RoleRepository } from "../role.repo";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 
-vi.mock("../role");
-
-const session = { id: "s" };
-const ctx = { requestSource: "system", session } as unknown as Ctx;
-const projection = { id: 1, name: 1, description: 1, key: 1, permissions: 1, type: 1 };
-
-const makeFind = (result: unknown) => {
-  const chain: Record<string, unknown> = {};
-  ["select", "skip", "limit", "sort"].forEach((k) => (chain[k] = vi.fn(() => chain)));
-  chain.then = (res: (v: unknown) => unknown) => Promise.resolve(result).then(res);
-  return chain as Record<string, ReturnType<typeof vi.fn>>;
-};
-
-describe("RoleRepository", () => {
+const { Role, save } = vi.hoisted(() => {
   const save = vi.fn(async () => "saved");
   const Role = Object.assign(
     vi.fn(function (this: unknown) {
@@ -31,10 +17,25 @@ describe("RoleRepository", () => {
       countDocuments: vi.fn(async () => 4),
     }
   );
+  return { Role, save };
+});
 
+vi.mock("../role", () => ({ Role }));
+
+const session = { id: "s" };
+const ctx = { requestSource: "system", session } as unknown as Ctx;
+const projection = { id: 1, name: 1, description: 1, key: 1, permissions: 1, type: 1 };
+
+const makeFind = (result: unknown) => {
+  const chain: Record<string, unknown> = {};
+  ["select", "skip", "limit", "sort"].forEach((k) => (chain[k] = vi.fn(() => chain)));
+  chain.then = (res: (v: unknown) => unknown) => Promise.resolve(result).then(res);
+  return chain as Record<string, ReturnType<typeof vi.fn>>;
+};
+
+describe("RoleRepository", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getRoleSchema).mockReturnValue(Role as never);
   });
 
   it("creates, reads, updates and deletes with the session", async () => {

@@ -2,8 +2,10 @@ import { FieldSchemas } from "@packages/core/field-schema";
 import { PageInputSchema, LimitInputSchema, SortDirectionSchema } from "@packages/core/zod-schemas";
 import * as z from "zod";
 import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
+import { ISSubscriptionSchema } from "@/modules/subscriptions/common/subscription.zod";
 
 export const CommunityVisibilitySchema = z.enum(["private", "public"]);
+export const CommunityPlanTypeSchema = z.enum(["free", "paid"]);
 
 export const CommunitySchema = z.object({
   id: z.string(),
@@ -13,6 +15,8 @@ export const CommunitySchema = z.object({
   logo: MediaFileSchema,
   isSuspended: z.boolean(),
   visibility: CommunityVisibilitySchema,
+  planType: CommunityPlanTypeSchema.default("free"),
+  activeSubscription: ISSubscriptionSchema.nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -24,6 +28,8 @@ export const IPCommunitySchema = CommunitySchema.pick({
   logo: true,
   description: true,
   visibility: true,
+  planType: true,
+  activeSubscription: true,
 });
 export const ISCommunitySchema = CommunitySchema.omit({ updatedAt: true });
 

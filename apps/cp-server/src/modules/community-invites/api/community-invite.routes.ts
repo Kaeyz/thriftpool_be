@@ -13,7 +13,7 @@ export const webAppCommunityInviteRouter = (rootPath: string, router: Router) =>
 
   router.put(
     `${baseRoute}/pending-decision`,
-    useApiCtx({ authenticate: true }),
+    useApiCtx({ authenticate: true, dbTransaction: true }),
     validateHttpInput(CommunityPendingInviteSchema, "body"),
     catchHttpError(CommunityInviteController.processPendingInvite)
   );

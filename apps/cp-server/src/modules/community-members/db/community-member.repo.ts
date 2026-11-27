@@ -1,5 +1,6 @@
 import { parseSelectFromSchema } from "@packages/core/database";
 import { buildPagination, buildSortObject } from "@packages/core/db-query";
+import type { GetAllOptions } from "@packages/core/types";
 import type { GetCommunityMembersQuery, IPCommunityMember } from "../common/community-member.dto";
 import { IPCommunityMemberSchema } from "../zod/community-member.zod";
 import { CommunityMember } from "./community-member.model";
@@ -24,7 +25,7 @@ export class CommunityMemberRepo {
     return CommunityMember.findById(id, {}, { session: ctx?.session });
   }
 
-  static async getAll(ctx: Ctx, query: GetCommunityMembersQuery) {
+  static async getAll(ctx: Ctx, query: GetCommunityMembersQuery, options: GetAllOptions = {}) {
     const { sortKey, sortDir, role, communityId, userId, status } = query;
 
     const { skip, page, limit } = buildPagination(query.page, query.limit);
@@ -40,11 +41,11 @@ export class CommunityMemberRepo {
 
     if (orConditions.length > 0) queryObject.$or = orConditions;
     const countQuery = CommunityMember.countDocuments(queryObject, { session: ctx?.session });
-    const dataQuery = CommunityMember.find<IPCommunityMember>(queryObject, null, { session: ctx?.session })
-      .select(parseSelectFromSchema(IPCommunityMemberSchema))
-      .skip(skip)
-      .limit(limit)
-      .sort(sort);
+    const dataQuery = CommunityMember.find<IPCommunityMember>(queryObject, null, { session: ctx?.session }).select(
+      parseSelectFromSchema(IPCommunityMemberSchema)
+    );
+    if (options.paginate !== false) dataQuery.skip(skip).limit(limit);
+    dataQuery.sort(sort);
 
     const [data, count] = await Promise.all([dataQuery, countQuery]);
 

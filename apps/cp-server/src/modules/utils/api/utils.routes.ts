@@ -23,6 +23,23 @@ const upload = (fieldName: string) => {
   };
 };
 
+export const adminAppUtilsRouter = (rootPath: string, router: Router) => {
+  const baseRoute = `${rootPath}/utils`;
+
+  router.post(
+    `${baseRoute}/upload`,
+    upload("file"),
+    validateHttpInput(FileUploadInputSchema, "body"),
+    useApiCtx({ authenticate: true }),
+    catchHttpError(UtilsController.uploadFile)
+  );
+  router.get(`${baseRoute}/upload`, catchHttpError(UtilsController.getUploadConfig));
+  router.get(`${baseRoute}/schema`, catchHttpError(UtilsController.getApiSchema));
+  router.get(`${baseRoute}/currencies`, catchHttpError(UtilsController.getCurrencies));
+
+  return router;
+};
+
 export const webAppUtilsRouter = (rootPath: string, router: Router) => {
   const baseRoute = `${rootPath}/utils`;
 

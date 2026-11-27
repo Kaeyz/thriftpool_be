@@ -5,7 +5,7 @@ import { RoleController } from "./role.controller";
 import { generalAdminPermissionCodes } from "@/lib/permissions/admin-portal/general";
 import { useApiCtx } from "@/runtime/http/config/http-context";
 
-export const AP_RoleRouter = (rootPath: string, router: Router) => {
+export const adminAppRoleRouter = (rootPath: string, router: Router) => {
   const baseRoute = `${rootPath}/roles`;
 
   router.get(

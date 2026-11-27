@@ -82,6 +82,7 @@ export const PoolSlotQueryInputSchema = z.object({
   page: PageInputSchema,
   limit: LimitInputSchema,
   poolId: FieldSchemas.dbIdSchema("poolId").optional(),
+  poolIds: FieldSchemas.dbIdsSchema("poolIds").optional(),
   sortKey: FieldSchemas.enumSelectSchema("sortKey", PoolSlotSortKeySchema).optional(),
   sortDir: FieldSchemas.enumSelectSchema("sortDir", SortDirectionSchema).optional(),
 });

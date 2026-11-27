@@ -3,9 +3,11 @@ import type { Router } from "express";
 import docsConfig from "@/api-docs/config/config";
 import { getKeys } from "@/config/keys";
 import { adminAppAuthRouter } from "@/modules/auth/api/auth.admin-routes";
-import { AP_RoleRouter } from "@/modules/roles/api/role.routes";
+import { adminAppPricingPlanRouter } from "@/modules/pricing-plans/api/pricing-plan.route";
+import { adminAppRoleRouter } from "@/modules/roles/api/role.routes";
+import { adminAppSubscriptionRouter } from "@/modules/subscriptions/api/subscription.routes";
 import { adminAppUserRouter } from "@/modules/users/api/user.admin-routes";
-import { webAppUtilsRouter } from "@/modules/utils/api/utils.routes";
+import { adminAppUtilsRouter } from "@/modules/utils/api/utils.routes";
 
 export const setupAdminAppRoutes = (router: Router) => {
   const rootPath = "/admin-app";
@@ -22,8 +24,10 @@ export const setupAdminAppRoutes = (router: Router) => {
 
   router = adminAppAuthRouter(rootPath, router);
   router = adminAppUserRouter(rootPath, router);
-  router = AP_RoleRouter(rootPath, router);
-  router = webAppUtilsRouter(rootPath, router);
+  router = adminAppRoleRouter(rootPath, router);
+  router = adminAppPricingPlanRouter(rootPath, router);
+  router = adminAppSubscriptionRouter(rootPath, router);
+  router = adminAppUtilsRouter(rootPath, router);
 
   router = setupDocs(router, options);
 

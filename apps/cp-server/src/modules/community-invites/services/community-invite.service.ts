@@ -12,6 +12,7 @@ import type { ICommunityInviteInput } from "../db/community-invite.types";
 import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { emailService } from "@/lib/helpers/email";
+import { CommunityService } from "@/modules/communities";
 import { CommunityMemberService } from "@/modules/community-members";
 import { UserService } from "@/modules/users";
 
@@ -67,6 +68,13 @@ export class CommunityInviteService {
 
     if (!isLoggedInUser) throw new AppError(StatusCodes.BAD_REQUEST, resp.INVITE_NOT_USER);
 
+    let memberCtx = ctx;
+    if (data.status === "accepted") {
+      const { data: community } = await CommunityService.getCommunity(ctx, invite.community.id);
+      if (!community) throw new AppError(StatusCodes.NOT_FOUND, "Community not found");
+      memberCtx = { ...ctx, community };
+    }
+
     const updateData: ICommunityInviteInput = {
       user: loggedInUser.id,
       status: data.status,
@@ -76,7 +84,7 @@ export class CommunityInviteService {
     if (!invite) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_INVITE_NOT_UPDATED);
 
     if (invite.status === "accepted")
-      await CommunityMemberService.createCommunityMember(ctx, invite.community.id, {
+      await CommunityMemberService.createCommunityMember(memberCtx, invite.community.id, {
         role: "member",
         userId: invite.user.id,
       });

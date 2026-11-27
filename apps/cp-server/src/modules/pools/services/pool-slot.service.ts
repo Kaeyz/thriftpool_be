@@ -8,6 +8,7 @@ import { PoolUtils } from "./pool.utils";
 import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { emailService } from "@/lib/helpers/email";
+import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { BankAccountService } from "@/modules/bank-accounts";
 import { CommunityMemberService } from "@/modules/community-members";
 import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
@@ -53,7 +54,9 @@ export class PoolSlotService {
   }
 
   static async addNewSlot(ctx: Ctx, poolId: string, newSlot: PoolSlotInput) {
-    const pool = await PoolRepo.getById(ctx, poolId);
+    const communityId = ctx.community?.id;
+    if (!communityId) throw new AppError(StatusCodes.UNAUTHORIZED, "Community subscription is required");
+    const pool = await PoolRepo.getByIdInCommunity(ctx, poolId, communityId);
     PoolUtils.validatePool(pool, { notFound: true, status: "initiated" });
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
     if (!PoolUtils.isCurrentUserPoolOwner(ctx, pool)) {
@@ -65,6 +68,10 @@ export class PoolSlotService {
 
     const poolSlotExist = await PoolSlotRepo.getByPosition(ctx, poolId, newSlot.position);
     if (poolSlotExist) throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_slot_position_exist);
+
+    const poolIds = await PoolRepo.getIdsByCommunity(ctx, communityId);
+    const { count } = await PoolSlotRepo.getAll(ctx, { poolIds, page: 1, limit: 1 });
+    assertPlanLimit(ctx, "noOfPoolSlots", count);
 
     const { data: slotMember } = await CommunityMemberService.getCommunityMemberById(ctx, newSlot.memberId, {
       isActive: true,

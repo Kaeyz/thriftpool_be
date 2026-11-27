@@ -1,4 +1,5 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
+import type { GetAllOptions } from "@packages/core/types";
 import type {
   CommunityMemberInput,
   ValidateCommunityMemberOptions,
@@ -9,6 +10,7 @@ import * as resp from "../common/community-member.res";
 import { CommunityMemberUtils } from "../common/community-member.utils";
 import { CommunityMemberRepo } from "../db/community-member.repo";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { UserService } from "@/modules/users";
 
 export class CommunityMemberService {
@@ -17,6 +19,14 @@ export class CommunityMemberService {
     if (member) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_MEMBER_EXIST);
 
     await UserService.getUserById(ctx, newMember.userId, { isEmailVerified: true, isSuspended: false });
+
+    const { count } = await CommunityMemberRepo.getAll(ctx, {
+      communityId,
+      status: "active",
+      page: 1,
+      limit: 1,
+    });
+    assertPlanLimit(ctx, "noOfMembers", count);
 
     member = await CommunityMemberRepo.create(ctx, {
       status: "active",
@@ -43,9 +53,9 @@ export class CommunityMemberService {
     return { data: member ? CommunityMemberUtils.sanitize(member) : null };
   }
 
-  static async getCommunityMembers(ctx: Ctx, query: GetCommunityMembersQuery) {
-    const data = await CommunityMemberRepo.getAll(ctx, query);
-    return { data };
+  static async getCommunityMembers(ctx: Ctx, query: GetCommunityMembersQuery, options?: GetAllOptions) {
+    const data = await CommunityMemberRepo.getAll(ctx, query, options);
+    return { data, message: resp.COMMUNITY_MEMBERS_RETRIEVED };
   }
 
   static async getCommunityMemberIdsByUser(ctx: Ctx, userId: string) {

@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { pricingFeaturesOptions } from "../pricing-plan.const";
+import { FeatureConfigSchema, PricingFeatureSchema } from "../pricing-plan.zod";
+
+describe("pricing plan feature schemas", () => {
+  it("accepts every feature option as a feature config", () => {
+    for (const option of pricingFeaturesOptions) {
+      expect(FeatureConfigSchema.safeParse(option).success).toBe(true);
+    }
+  });
+
+  it("applies defaults for new limits when parsing existing plan feature values", () => {
+    expect(PricingFeatureSchema.parse({})).toEqual({
+      noOfMembers: 25,
+      noOfPools: 3,
+      noOfPoolSlots: 10,
+    });
+  });
+
+  it("rejects non-positive or fractional limits", () => {
+    expect(PricingFeatureSchema.safeParse({ noOfMembers: 0 }).success).toBe(false);
+    expect(PricingFeatureSchema.safeParse({ noOfPoolSlots: 1.5 }).success).toBe(false);
+  });
+});

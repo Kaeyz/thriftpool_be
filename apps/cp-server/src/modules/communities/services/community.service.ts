@@ -1,5 +1,11 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { CommunityInput, GetCommunityQuery, IPCommunity, ValidateCommunityOptions } from "../common/community.dto";
+import type {
+  CommunityInput,
+  CommunityPlanType,
+  GetCommunityQuery,
+  IPCommunity,
+  ValidateCommunityOptions,
+} from "../common/community.dto";
 import * as resp from "../common/community.res";
 import { CommunityRepo } from "../db/community.repo";
 import { CommunityUtils } from "./community.utils";
@@ -13,14 +19,28 @@ export class CommunityService {
     const communityExist = await CommunityRepo.getByKey(ctx, newCommunity.key);
     if (communityExist) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_WITH_KEY_EXIST);
 
+    const ownerMemberships = await CommunityMemberService.getCommunityMembers(
+      ctx,
+      { userId, role: "owner", page: 1, limit: 1 },
+      { paginate: false }
+    );
+    if (ownerMemberships.data.data.some((member) => member.community.planType !== "paid")) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.FREE_PLAN_ALREADY_USED);
+    }
+
     const community = await CommunityRepo.create(ctx, {
       name: newCommunity.name,
       key: newCommunity.key,
       description: newCommunity.description,
       visibility: newCommunity.visibility,
+      planType: "free",
     });
 
-    await CommunityMemberService.createCommunityMember(ctx, String(community.id), { userId, role: "owner" });
+    await CommunityMemberService.createCommunityMember(
+      { ...ctx, community: CommunityUtils.sanitize(community) },
+      String(community.id),
+      { userId, role: "owner" }
+    );
     return { data: CommunityUtils.sanitize(community), message: resp.COMMUNITY_CREATED };
   }
 
@@ -54,6 +74,12 @@ export class CommunityService {
 
     if (!community) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_NOT_UPDATED);
     return { data: CommunityUtils.sanitize(community), message: resp.COMMUNITY_UPDATED };
+  }
+
+  static async setPlanType(ctx: Ctx, communityId: string, planType: CommunityPlanType) {
+    const community = await CommunityRepo.update(ctx, communityId, { planType });
+    if (!community) throw new AppError(StatusCodes.NOT_FOUND, resp.COMMUNITY_NOT_FOUND);
+    return { data: CommunityUtils.sanitize(community), message: resp.COMMUNITY_PLAN_TYPE_UPDATED };
   }
 
   static async getMyCommunities(ctx: Ctx, query: GetCommunityQuery) {

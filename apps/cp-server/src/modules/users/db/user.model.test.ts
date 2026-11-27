@@ -31,6 +31,14 @@ describe("User role auto-population", () => {
     ]);
   });
 
+  describe("user profile photo", () => {
+    it("allows an absent photo but rejects an incomplete one", () => {
+      expect(new User({}).validateSync()).toBeUndefined();
+      const user = new User({ profilePhoto: { fileId: "file-1", fileName: "photo.png" } });
+      expect(Object.keys(user.validateSync()?.errors ?? {})).toContain("profilePhoto.url");
+    });
+  });
+
   describe("pending admin names", () => {
     it("omits names until onboarding and permits their absence in user response schemas", () => {
       const user = new User({ userType: "admin", email: { address: "admin@example.com", isVerified: false } });

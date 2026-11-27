@@ -6,6 +6,8 @@ export const generalAdminPermissionCodes = {
   manageUsers: "ad:usr:mg",
   viewPricingPlans: "ad:prn:vw",
   managePricingPlans: "ad:prn:mg",
+  viewSubscriptions: "ad:sub:vw",
+  manageSubscriptions: "ad:sub:mg",
   all: "ad:gen:*",
 };
 
@@ -44,6 +46,16 @@ export const generalAdminPermissionsData = [
     label: "Manage Pricing Plans",
     code: generalAdminPermissionCodes.managePricingPlans,
     description: "Create, update, or delete Pricing Plans",
+  },
+  {
+    label: "View Subscriptions",
+    code: generalAdminPermissionCodes.viewSubscriptions,
+    description: "View community subscriptions",
+  },
+  {
+    label: "Manage Subscriptions",
+    code: generalAdminPermissionCodes.manageSubscriptions,
+    description: "Create community subscriptions",
   },
   {
     label: "General Config Admin",

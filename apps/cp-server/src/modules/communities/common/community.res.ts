@@ -1,5 +1,7 @@
 export const COMMUNITY_CREATED = "New community created";
 export const COMMUNITY_UPDATED = "Community updated";
+export const COMMUNITY_PLAN_TYPE_UPDATED = "Community plan type updated";
+export const FREE_PLAN_ALREADY_USED = "You can only create one free community";
 
 // Error
 export const COMMUNITY_NOT_FOUND = "Community not found";

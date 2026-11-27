@@ -1,6 +1,7 @@
 import type { Server } from "http";
 import type { AddressInfo } from "net";
 import { createHttpServer } from "@packages/runtime/http";
+import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import routes from "./index";
 import docsConfig from "@/api-docs/config/config";
@@ -10,13 +11,18 @@ import { CloudinaryService } from "@/lib/file-upload/cloudinary";
 import { generalAdminPermissionCodes } from "@/lib/permissions/admin-portal/general";
 import { AdminAppAuthSchemas } from "@/modules/auth/api/auth.admin-schema";
 import { AuthService } from "@/modules/auth/services/auth.service";
+import { CommunityMemberService } from "@/modules/community-members";
+import { AdminAppPricingPlanSchemas, WebAppPricingPlanSchemas } from "@/modules/pricing-plans/api/pricing-plan.schema";
+import { PricingPlanApiService } from "@/modules/pricing-plans/services/pricing-plan.service";
 import { RoleService } from "@/modules/roles";
+import { AdminAppSubscriptionSchemas, WebAppSubscriptionSchemas } from "@/modules/subscriptions/api/subscription.schema";
+import { SubscriptionService } from "@/modules/subscriptions/services/subscription.service";
 import { AdminAccountService, UserService } from "@/modules/users";
 import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
 import { UserRepo } from "@/modules/users/db/user.repo";
 import { UserUtils } from "@/modules/users/services/user.utils";
 import { AdminAppUtilsSchemas } from "@/modules/utils/api/utils.admin-schema";
-import { authenticateHttp } from "@/runtime/http/config/http-headers";
+import { authenticateHttp, validateHttpCommunity } from "@/runtime/http/config/http-headers";
 
 vi.mock("@/config/keys", () => ({
   getKeys: () => ({
@@ -74,6 +80,8 @@ describe("admin app routing", () => {
         "/users/all-admins": expect.objectContaining({ get: expect.any(Object) }),
         "/users/all-users": expect.objectContaining({ get: expect.any(Object) }),
         "/users": expect.objectContaining({ post: expect.any(Object) }),
+        "/pricing-plans": expect.objectContaining({ get: expect.any(Object), post: expect.any(Object) }),
+        "/subscriptions": expect.objectContaining({ get: expect.any(Object), post: expect.any(Object) }),
         "/utils/schema": expect.any(Object),
       },
     });
@@ -83,9 +91,15 @@ describe("admin app routing", () => {
     expect(adminDoc).not.toHaveProperty(["paths", "/users", "get"]);
     expect(adminDoc).not.toHaveProperty(["paths", "/users/regular"]);
     expect(docsConfig.webAppDocsConfig).not.toHaveProperty(["paths", "/roles"]);
+    expect(docsConfig.webAppDocsConfig).toHaveProperty(["paths", "/pricing-plans"]);
+    expect(docsConfig.webAppDocsConfig).toHaveProperty(["paths", "/subscriptions", "post"]);
     expect(adminAppSchemas.LoginInput).toBe(AdminAppAuthSchemas.LoginInput);
     expect(adminAppSchemas.User).toBe(AdminAppUserSchemas.User);
     expect(adminAppSchemas.Currencies).toBe(AdminAppUtilsSchemas.Currencies);
+    expect(adminAppSchemas.PricingPlanInput).toBe(AdminAppPricingPlanSchemas.PricingPlanInput);
+    expect(adminAppSchemas.SubscriptionInput).toBe(AdminAppSubscriptionSchemas.SubscriptionInput);
+    expect(webAppSchemas.WebAppSubscriptionInput).toBe(WebAppSubscriptionSchemas.WebAppSubscriptionInput);
+    expect(webAppSchemas.PricingPlan).toBe(WebAppPricingPlanSchemas.PricingPlan);
     expect(adminAppSchemas.User).not.toBe(webAppSchemas.User);
     expect(adminAppSchemas.Currencies).not.toBe(webAppSchemas.Currencies);
 
@@ -99,10 +113,59 @@ describe("admin app routing", () => {
     const adminBody = await adminSchema.json();
     const webBody = await webSchema.json();
     expect(adminBody.data).toHaveProperty("RoleInput");
+    expect(adminBody.data).toHaveProperty("PricingPlanInput");
+    expect(adminBody.data).toHaveProperty("SubscriptionInput");
     expect(adminBody.data).not.toHaveProperty("Pool");
     expect(webBody.data).not.toHaveProperty("RoleInput");
+    expect(webBody.data).toHaveProperty("PricingPlan");
+    expect(webBody.data).toHaveProperty("WebAppSubscriptionInput");
     const uploadConfig = await (await request("/admin-app/utils/upload")).json();
     expect(uploadConfig.data.map((config: { entityName: string }) => config.entityName)).toEqual(["user"]);
+  });
+
+  it("allows a community owner to subscribe using the selected community context", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "owner-1", userType: "user", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    vi.mocked(validateHttpCommunity).mockImplementation(async (req) => {
+      req.ctx.community = { id: "community-1" } as never;
+      return req.ctx;
+    });
+    vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId")
+      .mockResolvedValueOnce({ data: { role: "owner" } } as never)
+      .mockResolvedValueOnce({ data: { role: "member" } } as never);
+    const subscribe = vi.spyOn(SubscriptionService, "createSubscriptionForCurrentCommunity").mockResolvedValue({
+      data: {} as never,
+      message: "Subscription created",
+    });
+    const session = {
+      startTransaction: vi.fn(),
+      commitTransaction: vi.fn().mockResolvedValue(undefined),
+      abortTransaction: vi.fn().mockResolvedValue(undefined),
+      endSession: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(session as never);
+
+    const post = () =>
+      request("/web-app/subscriptions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "community-key": "community-key" },
+        body: JSON.stringify({
+          communityId: "507f1f77bcf86cd799439099",
+          pricingPlanId: "507f1f77bcf86cd799439012",
+          currency: "NGN",
+        }),
+      });
+
+    expect((await post()).status).toBe(200);
+    expect(subscribe).toHaveBeenCalledWith(expect.objectContaining({ community: { id: "community-1" }, session }), {
+      pricingPlanId: "507f1f77bcf86cd799439012",
+      currency: "NGN",
+    });
+    expect((await post()).status).toBe(403);
+    expect(subscribe).toHaveBeenCalledOnce();
   });
 
   it("onboards with a validated invitation and does not expose admin registration or verify", async () => {
@@ -194,6 +257,7 @@ describe("admin app routing", () => {
       req.ctx.loggedInUser = user as never;
       return user as never;
     });
+
     const list = vi.spyOn(RoleService, "getRoles").mockResolvedValueOnce({
       data: { data: [], count: 0, page: 2, limit: 5 },
       message: "Roles retrieved",
@@ -220,6 +284,136 @@ describe("admin app routing", () => {
     expect((await post(generalAdminPermissionCodes.viewRoles)).status).toBe(403);
     expect((await post(generalAdminPermissionCodes.manageRoles)).status).toBe(200);
     expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("enforces independent view and manage subscription permissions", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { userType: "admin", roles: [{ permissions: [String(req.headers.atk)] }] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+
+    const list = vi.spyOn(SubscriptionService, "getSubscriptions").mockResolvedValue({
+      data: { data: [], count: 0, page: 1, limit: 10 },
+      message: "Subscriptions retrieved",
+    });
+    const create = vi.spyOn(SubscriptionService, "createSubscription").mockResolvedValue({
+      data: {} as never,
+      message: "Subscription created",
+    });
+    const session = {
+      startTransaction: vi.fn(),
+      commitTransaction: vi.fn().mockResolvedValue(undefined),
+      abortTransaction: vi.fn().mockResolvedValue(undefined),
+      endSession: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(mongoose, "startSession").mockResolvedValue(session as never);
+    const body = JSON.stringify({
+      communityId: "507f1f77bcf86cd799439011",
+      pricingPlanId: "507f1f77bcf86cd799439012",
+      currency: "NGN",
+    });
+
+    expect(
+      (
+        await request("/admin-app/subscriptions?page=1&limit=10", {
+          headers: { atk: generalAdminPermissionCodes.viewSubscriptions },
+        })
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await request("/admin-app/subscriptions?page=1&limit=10", {
+          headers: { atk: generalAdminPermissionCodes.manageSubscriptions },
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request("/admin-app/subscriptions", {
+          method: "POST",
+          headers: { atk: generalAdminPermissionCodes.viewSubscriptions, "content-type": "application/json" },
+          body,
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request("/admin-app/subscriptions", {
+          method: "POST",
+          headers: { atk: generalAdminPermissionCodes.manageSubscriptions, "content-type": "application/json" },
+          body,
+        })
+      ).status
+    ).toBe(200);
+    expect(list).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("limits pricing plan management to the corresponding admin permissions", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "1", userType: "admin", roles: [{ permissions: [String(req.headers.atk)] }] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(PricingPlanApiService, "getPricingPlans").mockResolvedValue({
+      data: { data: [], count: 0, page: 1, limit: 10 },
+      message: "Pricing Plans Retrieved",
+    });
+    const create = vi.spyOn(PricingPlanApiService, "createPricingPlan").mockResolvedValue({
+      data: {} as never,
+      message: "Created",
+    });
+    const view = { atk: generalAdminPermissionCodes.viewPricingPlans };
+    const manage = { atk: generalAdminPermissionCodes.managePricingPlans };
+    const input = {
+      name: "Basic",
+      description: "Basic plan",
+      type: "general",
+      features: {
+        noOfMembers: 25,
+        noOfPools: 3,
+        noOfPoolSlots: 10,
+      },
+      defaultDurationInMonths: 1,
+      priceOptions: { NGN: 1, USD: 1, EUR: 1, GBP: 1 },
+    };
+
+    expect((await request("/admin-app/pricing-plans", { headers: manage })).status).toBe(403);
+    expect((await request("/admin-app/pricing-plans", { headers: view })).status).toBe(200);
+    expect(list).toHaveBeenCalledOnce();
+    expect(
+      (
+        await request("/admin-app/pricing-plans", {
+          method: "POST",
+          headers: { ...view, "content-type": "application/json" },
+          body: JSON.stringify(input),
+        })
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request("/admin-app/pricing-plans", {
+          method: "POST",
+          headers: { ...manage, "content-type": "application/json" },
+          body: JSON.stringify(input),
+        })
+      ).status
+    ).toBe(200);
+    expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("serves only general pricing plans through the public web app", async () => {
+    const list = vi.spyOn(PricingPlanApiService, "getPricingPlans").mockResolvedValue({
+      data: { data: [], count: 0, page: 1, limit: 10 },
+      message: "Pricing Plans Retrieved",
+    });
+
+    expect((await request("/web-app/pricing-plans?type=custom")).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "web-app" }),
+      expect.objectContaining({ type: "general" })
+    );
   });
 
   it("enforces user permissions, scopes admin lists, and wires management routes", async () => {
