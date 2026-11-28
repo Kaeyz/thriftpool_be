@@ -25,7 +25,7 @@ void (async () => {
     // eslint-disable-next-line @typescript-eslint/no-misused-promises
     liveServer.close(async () => {
       console.log("Http server closed.");
-      await DB.disconnect();
+      await DB.disconnectDB();
       await eventService.disconnect();
       console.log("MongoDb connection closed.");
       console.log(" Alright! Bye!");
