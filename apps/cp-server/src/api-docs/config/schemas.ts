@@ -7,7 +7,7 @@ import { WebAppBankAccountSchemas } from "@/modules/bank-accounts/api/bank-accou
 import { WebAppCommunitySchemas } from "@/modules/communities/api/community.schema";
 import { WebAppCommunityInviteSchemas } from "@/modules/community-invites/api/community-invite.schema";
 import { WebAppCommunityMemberSchemas } from "@/modules/community-members/api/community-member.schema";
-import { WebAppPoolInvoiceSchemas } from "@/modules/pool-invoices/api/pool-invoice.schema";
+import { WebAppInvoiceSchemas } from "@/modules/invoices/api/invoice.schema";
 import { WebAppPoolSchemas } from "@/modules/pools/api/pool.schema";
 import { AdminAppPricingPlanSchemas, WebAppPricingPlanSchemas } from "@/modules/pricing-plans/api/pricing-plan.schema";
 import { AdminAppRoleSchemas } from "@/modules/roles/api/role.admin-schema";
@@ -31,7 +31,7 @@ export const webAppSchemas = {
   ...WebAppCommunitySchemas,
   ...WebAppCommunityInviteSchemas,
   ...WebAppCommunityMemberSchemas,
-  ...WebAppPoolInvoiceSchemas,
+  ...WebAppInvoiceSchemas,
   ...WebAppPoolSchemas,
   ...WebAppPricingPlanSchemas,
   ...WebAppSubscriptionSchemas,

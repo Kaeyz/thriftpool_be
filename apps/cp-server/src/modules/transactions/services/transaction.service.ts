@@ -16,7 +16,7 @@ import { TransactionRepo } from "../db/repo/transaction.repo";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { BankAccountHistoryService } from "@/modules/bank-account-history";
 import { CommunityMemberService } from "@/modules/community-members";
-import { PoolInvoiceService } from "@/modules/pool-invoices";
+import { InvoiceService, PoolInvoiceService } from "@/modules/invoices";
 import { PoolService } from "@/modules/pools";
 
 export class TransactionService {
@@ -26,9 +26,9 @@ export class TransactionService {
   }
 
   static async registerTransaction(ctx: Ctx, data: TransactionRegistrationInput) {
-    const { data: invoice } = await PoolInvoiceService.getPoolInvoice(ctx, data.invoice, { notFound: true });
+    const { data: invoice } = await InvoiceService.getInvoice(ctx, data.invoice, { notFound: true });
     if (!invoice) throw new AppError(StatusCodes.NOT_FOUND, resp.TRANSACTION_INVOICE_NOT_PAYABLE);
-    if (invoice.sender.member.id !== ctx.communityMember?.id) {
+    if (invoice.invoiceData.senderMember.id !== ctx.communityMember?.id) {
       throw new AppError(StatusCodes.UNAUTHORIZED, resp.TRANSACTION_SENDER_ONLY);
     }
     if (invoice.status !== "pending" && invoice.status !== "partially_paid") {
@@ -69,7 +69,7 @@ export class TransactionService {
     const requestedPoolIds = query.poolId ? transformIds(query.poolId) : undefined;
     const scopedPoolIds = requestedPoolIds ? poolIds.filter((poolId) => requestedPoolIds.includes(poolId)) : poolIds;
     const isCommunityAdmin = ["owner", "admin"].includes(ctx.communityMember?.role || "");
-    const { data: accessibleInvoiceIds } = await PoolInvoiceService.getPoolInvoiceIds(
+    const { data: accessibleInvoiceIds } = await PoolInvoiceService.getInvoiceIdsByPools(
       ctx,
       scopedPoolIds,
       isCommunityAdmin ? undefined : ctx.communityMember?.id,
@@ -85,7 +85,7 @@ export class TransactionService {
 
   static async getMyTransactions(ctx: Ctx, query: GetMyTransactionsQuery) {
     const { data: memberIds } = await CommunityMemberService.getCommunityMemberIdsByUser(ctx, ctx.loggedInUser?.id || "");
-    const { data: userInvoiceIds } = await PoolInvoiceService.getPoolInvoiceIdsByMembers(ctx, memberIds);
+    const { data: userInvoiceIds } = await PoolInvoiceService.getInvoiceIdsByMembers(ctx, memberIds);
     const normalizedUserInvoiceIds = transformIds(userInvoiceIds);
     const data = await TransactionRepo.getAll(ctx, { ...query, invoiceIds: normalizedUserInvoiceIds });
     return { data, message: resp.MY_TRANSACTIONS_RETRIEVED };
@@ -96,11 +96,15 @@ export class TransactionService {
     if (options) transaction = TransactionUtils.validateTransaction(transaction, options);
     if (!transaction) return { data: null, message: resp.TRANSACTION_RETRIEVED };
 
-    const { data: invoice } = await PoolInvoiceService.getPoolInvoice(ctx, transaction.invoice.toString());
+    const { data: invoice } = await InvoiceService.getInvoice(ctx, transaction.invoice.toString());
     if (!invoice) throw new AppError(StatusCodes.NOT_FOUND, resp.TRANSACTION_NOT_FOUND);
     const memberId = ctx.communityMember?.id;
     const isCommunityAdmin = ["owner", "admin"].includes(ctx.communityMember?.role || "");
-    if (!isCommunityAdmin && invoice.sender.member.id !== memberId && invoice.receiver.member.id !== memberId) {
+    if (
+      !isCommunityAdmin &&
+      invoice.invoiceData.senderMember.id !== memberId &&
+      invoice.invoiceData.receiverMember.id !== memberId
+    ) {
       throw new AppError(StatusCodes.UNAUTHORIZED, resp.TRANSACTION_NOT_FOUND);
     }
 
@@ -114,9 +118,9 @@ export class TransactionService {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_NOT_PENDING_APPROVAL);
     }
 
-    const { data: invoice } = await PoolInvoiceService.getPoolInvoice(ctx, transaction.invoice.toString(), { notFound: true });
+    const { data: invoice } = await InvoiceService.getInvoice(ctx, transaction.invoice.toString(), { notFound: true });
     if (!invoice) throw new AppError(StatusCodes.NOT_FOUND, resp.TRANSACTION_NOT_FOUND);
-    if (invoice.receiver.member.id !== ctx.communityMember?.id) {
+    if (invoice.invoiceData.receiverMember.id !== ctx.communityMember?.id) {
       throw new AppError(StatusCodes.UNAUTHORIZED, resp.TRANSACTION_RECEIVER_ONLY);
     }
 
@@ -139,7 +143,7 @@ export class TransactionService {
     });
     if (!completed) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_NOT_PENDING_APPROVAL);
 
-    const updatedInvoice = await PoolInvoiceService.applyInvoiceRemittance(ctx, invoice.id, completed.id, completed.amount);
+    const { data: updatedInvoice } = await InvoiceService.applyInvoiceRemittance(ctx, invoice.id, completed.id, completed.amount);
     if (!updatedInvoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_AMOUNT_EXCEEDS_BALANCE);
 
     const sanitizedTransaction = TransactionUtils.sanitize(completed);
@@ -154,12 +158,12 @@ export class TransactionService {
       return { status: false, message: resp.TRANSACTION_PROOF_NOT_ALLOWED };
     }
 
-    const { data: invoice } = await PoolInvoiceService.getPoolInvoice(ctx, transaction.invoice.toString());
+    const { data: invoice } = await InvoiceService.getInvoice(ctx, transaction.invoice.toString());
     if (!invoice) return { status: false, message: resp.TRANSACTION_NOT_FOUND };
     if (invoice.status !== "pending" && invoice.status !== "partially_paid") {
       return { status: false, message: resp.TRANSACTION_INVOICE_NOT_PAYABLE };
     }
-    if (invoice.sender.member.id !== ctx.communityMember?.id) {
+    if (invoice.invoiceData.senderMember.id !== ctx.communityMember?.id) {
       return { status: false, message: resp.TRANSACTION_SENDER_ONLY };
     }
 

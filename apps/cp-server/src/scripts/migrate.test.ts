@@ -256,14 +256,31 @@ describe("standalone migration scripts", () => {
 
     const result = await migratePool(legacy.connection, target.connection, source);
     expect(result).toMatchObject({ slots: 2, contributions: 2, payments: 1 });
-    expect(target.records("pool_invoices")).toHaveLength(2);
-    expect(target.records("pool_invoices")).toContainEqual(
-      expect.objectContaining({ turnNumber: 1, status: "partially_paid", remittedAmount: 40 })
+    expect(target.records("invoices")).toHaveLength(2);
+    expect(target.records("invoices")).toContainEqual(
+      expect.objectContaining({
+        type: "pool",
+        invoiceData: expect.objectContaining({
+          turnNumber: 1,
+          senderMember: expect.any(Types.ObjectId),
+          receiverMember: expect.any(Types.ObjectId),
+        }),
+        status: "partially_paid",
+        remittedAmount: 40,
+      })
     );
-    expect(target.records("pool_invoices")).toContainEqual(
-      expect.objectContaining({ turnNumber: 2, status: "pending", remittedAmount: 0 })
+    expect(target.records("invoices")).toContainEqual(
+      expect.objectContaining({
+        type: "pool",
+        invoiceData: expect.objectContaining({ turnNumber: 2 }),
+        status: "pending",
+        remittedAmount: 0,
+      })
     );
     expect(target.records("transactions")).toHaveLength(1);
+    expect(target.records("invoices")).toContainEqual(
+      expect.objectContaining({ _id: target.records("transactions")[0].invoice })
+    );
     expect(target.records("bank_account_histories")).toHaveLength(2);
     expect(target.records("pool_slots")).toContainEqual(
       expect.objectContaining({ position: 1, cycleState: expect.objectContaining({ state: "active" }) })

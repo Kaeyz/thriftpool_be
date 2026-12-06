@@ -12,6 +12,7 @@ import { generalAdminPermissionCodes } from "@/lib/permissions/admin-portal/gene
 import { AdminAppAuthSchemas } from "@/modules/auth/api/auth.admin-schema";
 import { AuthService } from "@/modules/auth/services/auth.service";
 import { CommunityMemberService } from "@/modules/community-members";
+import { InvoiceService } from "@/modules/invoices";
 import { AdminAppPricingPlanSchemas, WebAppPricingPlanSchemas } from "@/modules/pricing-plans/api/pricing-plan.schema";
 import { PricingPlanApiService } from "@/modules/pricing-plans/services/pricing-plan.service";
 import { RoleService } from "@/modules/roles";
@@ -166,6 +167,34 @@ describe("admin app routing", () => {
     });
     expect((await post()).status).toBe(403);
     expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it("routes validated invoice queries through the community context", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "user-1", userType: "user", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    vi.mocked(validateHttpCommunity).mockImplementation(async (req) => {
+      req.ctx.community = { id: "community-1" } as never;
+      return req.ctx;
+    });
+    vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId").mockResolvedValue({
+      data: { id: "member-1", role: "member" },
+      message: "Retrieved",
+    } as never);
+    const getInvoices = vi.spyOn(InvoiceService, "getInvoices").mockResolvedValue({
+      data: { data: [], count: 0, page: 2, limit: 5 },
+      message: "Invoices retrieved",
+    });
+    const response = await request("/web-app/invoices?page=2&limit=5&turnNumber=3&type=pool");
+    expect(response.status).toBe(200);
+    expect(getInvoices).toHaveBeenCalledWith(
+      expect.objectContaining({ community: { id: "community-1" }, communityMember: { id: "member-1", role: "member" } }),
+      expect.objectContaining({ page: 2, limit: 5, turnNumber: 3, type: "pool" })
+    );
+    expect((await request("/web-app/invoices?turnNumber=0")).status).toBe(422);
+    expect(getInvoices).toHaveBeenCalledOnce();
   });
 
   it("onboards with a validated invitation and does not expose admin registration or verify", async () => {

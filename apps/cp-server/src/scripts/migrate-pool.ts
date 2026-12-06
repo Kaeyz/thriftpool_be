@@ -430,15 +430,20 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
         const paid = approvedCents === invoiceCents;
         const approvedPayments = matching.filter((payment) => payment.status === "approved");
         const paidAt = paid ? new Date(Math.max(...approvedPayments.map((payment) => payment.updatedAt.getTime()))) : undefined;
-        await db.collection("pool_invoices").insertOne(
+        await db.collection("invoices").insertOne(
           {
             _id: invoiceId,
-            ref: generateUniqueRef("PNV"),
-            pool: newPoolId,
-            poolSlot: sender.id,
-            sender: { member: sender.memberId, accountType: AccountType.BankAccount, bankAccount: sender.bankAccount },
-            receiver: { member: receiver.memberId, accountType: AccountType.BankAccount, bankAccount: receiver.bankAccount },
-            turnNumber: contribution.contributionNumber,
+            ref: generateUniqueRef("INV"),
+            type: "pool",
+            invoiceData: {
+              pool: newPoolId,
+              poolSlot: sender.id,
+              turnNumber: contribution.contributionNumber,
+              senderMember: sender.memberId,
+              receiverMember: receiver.memberId,
+            },
+            sender: { accountType: AccountType.BankAccount, bankAccount: sender.bankAccount },
+            receiver: { accountType: AccountType.BankAccount, bankAccount: receiver.bankAccount },
             amount: poolAmount,
             currencyCode: currencies[pool.currency],
             transactions: transactionIds,

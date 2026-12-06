@@ -5,12 +5,12 @@ import type { Model } from "mongoose";
 import { Schema, model, models } from "mongoose";
 import { TransactionStatusSchema } from "../../zod/transaction.zod";
 import type { ITransaction } from "../types/transaction.types";
-import { BANK_ACCOUNTS, POOL_INVOICES, TRANSACTIONS } from "@/lib/definitions";
+import { BANK_ACCOUNTS, INVOICES, TRANSACTIONS } from "@/lib/definitions";
 
 const TransactionSchema: Schema = new Schema(
   {
     ref: { type: String, required: true, immutable: true },
-    invoice: { type: Schema.Types.ObjectId, ref: POOL_INVOICES, required: true },
+    invoice: { type: Schema.Types.ObjectId, ref: INVOICES, required: true },
     fromBankAccount: { type: Schema.Types.ObjectId, ref: BANK_ACCOUNTS },
     toBankAccount: { type: Schema.Types.ObjectId, ref: BANK_ACCOUNTS },
     amount: { type: Number, required: true, min: 0 },

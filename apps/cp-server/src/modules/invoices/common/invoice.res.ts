@@ -1,0 +1,15 @@
+export const INVOICE_CREATED = "Invoice created";
+export const INVOICE_UPDATED = "Invoice updated";
+export const INVOICE_DELETED = "Invoice deleted";
+export const INVOICE_NOT_FOUND = "Invoice not found";
+export const INVOICE_NOT_UPDATED = "Invoice not updated";
+export const INVOICE_NOT_DELETED = "Invoice not deleted";
+export const INVOICE_NOT_CREATED = "Invoice not created";
+export const INVOICE_RETRIEVED = "Invoices retrieved";
+export const POOL_SLOT_NOT_FOUND = "Pool slot not found";
+export const POOL_SLOT_NOT_ACTIVE = "An invoice can only be generated when the pool slot is active";
+export const POOL_SLOT_ACCOUNT_NOT_FOUND = "Pool slot payment account not found";
+export const POOL_NOT_FOUND = "Pool not found";
+export const POOL_OWNER_NOT_FOUND = "Pool owner not found";
+export const POOL_ACCOUNT_NOT_FOUND = "Pool account not found";
+export const POOL_SLOT_POOL_MISMATCH = "Pool slot does not belong to the specified pool";

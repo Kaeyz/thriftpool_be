@@ -1,16 +1,16 @@
 /**
  * @swagger
  * tags:
- *   name: Pool Invoices
- *   description: API endpoints for pool invoices
+ *   name: Invoices
+ *   description: API endpoints for invoices
  */
 
 /**
  * @swagger
- * /pool-invoices/me:
+ * /invoices/me:
  *   get:
- *     summary: Get the current member's pool invoices
- *     tags: [Pool Invoices]
+ *     summary: Get the current member's invoices
+ *     tags: [Invoices]
  *     security:
  *       - AuthToken: []
  *       - CommunityKey: []
@@ -22,8 +22,15 @@
  *         name: poolSlotId
  *         type: string
  *       - in: query
+ *         name: type
+ *         type: string
+ *         enum: [pool]
+ *       - in: query
  *         name: status
  *         type: string
+ *       - in: query
+ *         name: turnNumber
+ *         type: number
  *       - in: query
  *         name: page
  *         type: number
@@ -45,15 +52,15 @@
  *           application/json:
  *             schema:
  *               type: object
- *               $ref: '#/components/schemas/PoolInvoices'
+ *               $ref: '#/components/schemas/Invoices'
  */
 
 /**
  * @swagger
- * /pool-invoices:
+ * /invoices:
  *   get:
- *     summary: Get pool invoices in the current community
- *     tags: [Pool Invoices]
+ *     summary: Get invoices in the current community
+ *     tags: [Invoices]
  *     security:
  *       - AuthToken: []
  *       - CommunityKey: []
@@ -61,14 +68,19 @@
  *       - in: query
  *         name: poolId
  *         type: string
- *         required: true
  *       - in: query
  *         name: poolSlotId
  *         type: string
- *         required: true
+ *       - in: query
+ *         name: type
+ *         type: string
+ *         enum: [pool]
  *       - in: query
  *         name: status
  *         type: string
+ *       - in: query
+ *         name: turnNumber
+ *         type: number
  *       - in: query
  *         name: page
  *         type: number
@@ -90,15 +102,15 @@
  *           application/json:
  *             schema:
  *               type: object
- *               $ref: '#/components/schemas/PoolInvoices'
+ *               $ref: '#/components/schemas/Invoices'
  */
 
 /**
  * @swagger
- * /pool-invoices/{id}:
+ * /invoices/{id}:
  *   get:
- *     summary: Get a single pool invoice
- *     tags: [Pool Invoices]
+ *     summary: Get a single invoice
+ *     tags: [Invoices]
  *     security:
  *       - AuthToken: []
  *       - CommunityKey: []
@@ -114,5 +126,5 @@
  *           application/json:
  *             schema:
  *               type: object
- *               $ref: '#/components/schemas/PoolInvoice'
+ *               $ref: '#/components/schemas/Invoice'
  */

@@ -10,8 +10,8 @@ import { PoolUtils } from "./pool.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { CommunityMemberService } from "@/modules/community-members";
-import { PoolInvoiceService } from "@/modules/pool-invoices";
-import type { PoolInvoiceCreateInput } from "@/modules/pool-invoices/common/pool-invoice.dto";
+import { PoolInvoiceService } from "@/modules/invoices";
+import type { PoolInvoiceCreateInput } from "@/modules/invoices/common/invoice.dto";
 
 export class PoolService {
   static async getCommunityPoolIds(ctx: Ctx): Promise<{ data: string[]; message: string }> {

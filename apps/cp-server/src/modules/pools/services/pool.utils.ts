@@ -5,7 +5,7 @@ import * as resp from "../common/pool.res";
 import type { PoolSlotDoc } from "../db/types/pool-slot.types";
 import type { PoolDoc } from "../db/types/pool.types";
 import type { Ctx } from "@/lib/ctx/ctx.types";
-import type { PoolInvoiceCreateInput } from "@/modules/pool-invoices/common/pool-invoice.dto";
+import type { PoolInvoiceCreateInput } from "@/modules/invoices/common/invoice.dto";
 
 type ScheduledPoolSlot = {
   slot: IPPoolSlot;
@@ -37,7 +37,7 @@ export class PoolUtils {
     return pool;
   }
 
-  static getSlotAccountInfo(slot: IPPoolSlot): PoolInvoiceCreateInput["sender"] {
+  static getSlotAccountInfo(slot: IPPoolSlot): PoolInvoiceCreateInput["sender"] & { member: string } {
     if (!slot.slotOwner?.member || !slot.paymentInfo?.bankAccount) {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_slot_payment_account_required);
     }
@@ -64,19 +64,20 @@ export class PoolUtils {
   static createContributionInvoice(
     pool: PoolDoc,
     payerSlot: IPPoolSlot,
-    receiver: PoolInvoiceCreateInput["receiver"],
+    receiver: PoolInvoiceCreateInput["receiver"] & { member: string },
     turnNumber: number,
     issuedAt: Date,
     dueDate: Date
   ): PoolInvoiceCreateInput {
+    const { member: senderMember, ...sender } = PoolUtils.getSlotAccountInfo(payerSlot);
+    const { member: receiverMember, ...receiverAccount } = receiver;
     return {
-      pool: pool.id,
-      poolSlot: payerSlot.id,
-      turnNumber,
+      type: "pool",
+      invoiceData: { pool: pool.id, poolSlot: payerSlot.id, turnNumber, senderMember, receiverMember },
       amount: pool.amount,
       currencyCode: pool.currencyCode,
-      sender: PoolUtils.getSlotAccountInfo(payerSlot),
-      receiver,
+      sender,
+      receiver: receiverAccount,
       status: "pending",
       issuedAt,
       dueDate,
@@ -93,14 +94,15 @@ export class PoolUtils {
   ): PoolInvoiceCreateInput {
     const poolAccountInfo = PoolUtils.getPoolAccountInfo(pool);
     if (!poolAccountInfo) throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_account_required);
+    const { member: senderMember, ...sender } = poolAccountInfo;
+    const { member: receiverMember, ...receiver } = PoolUtils.getSlotAccountInfo(recipientSlot);
     return {
-      pool: pool.id,
-      poolSlot: recipientSlot.id,
-      turnNumber,
+      type: "pool",
+      invoiceData: { pool: pool.id, poolSlot: recipientSlot.id, turnNumber, senderMember, receiverMember },
       amount: pool.amount * contributionCount,
       currencyCode: pool.currencyCode,
-      sender: poolAccountInfo,
-      receiver: PoolUtils.getSlotAccountInfo(recipientSlot),
+      sender,
+      receiver,
       status: "pending",
       issuedAt,
       dueDate,

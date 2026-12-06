@@ -31,12 +31,14 @@ vi.mock("../common/transaction.utils", () => ({
     validateTransaction: vi.fn((transaction) => transaction),
   },
 }));
-vi.mock("@/modules/pool-invoices", () => ({
-  PoolInvoiceService: {
-    getPoolInvoice: mocks.getPoolInvoice,
-    getPoolInvoiceIds: mocks.getPoolInvoiceIds,
-    getPoolInvoiceIdsByMembers: mocks.getPoolInvoiceIdsByMembers,
+vi.mock("@/modules/invoices", () => ({
+  InvoiceService: {
+    getInvoice: mocks.getPoolInvoice,
     applyInvoiceRemittance: mocks.applyInvoiceRemittance,
+  },
+  PoolInvoiceService: {
+    getInvoiceIdsByPools: mocks.getPoolInvoiceIds,
+    getInvoiceIdsByMembers: mocks.getPoolInvoiceIdsByMembers,
   },
 }));
 vi.mock("@/modules/community-members", () => ({
@@ -62,13 +64,15 @@ const invoice = {
   remittedAmount: 20,
   status: "partially_paid",
   currencyCode: "NGN",
+  invoiceData: {
+    senderMember: { id: "sender-member" },
+    receiverMember: { id: "receiver-member" },
+  },
   sender: {
-    member: { id: "sender-member" },
     accountType: "bank_account",
     bankAccount: { id: "sender-bank-account" },
   },
   receiver: {
-    member: { id: "receiver-member" },
     accountType: "bank_account",
     bankAccount: { id: "receiver-bank-account" },
   },
@@ -127,6 +131,17 @@ describe("TransactionService", () => {
         amount: 71,
       })
     ).rejects.toThrow("Transaction amount exceeds the invoice's remaining balance");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects registration by someone other than the nested sender member", async () => {
+    mocks.getPoolInvoice.mockResolvedValue({ data: invoice });
+    await expect(
+      TransactionService.registerTransaction({ communityMember: { id: "receiver-member" } } as never, {
+        invoice: "invoice-1",
+        amount: 10,
+      })
+    ).rejects.toThrow("Only the invoice sender");
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
@@ -230,5 +245,25 @@ describe("TransactionService", () => {
       })
     ).rejects.toThrow("Only the invoice receiver can decide this transaction");
     expect(mocks.updateByStatus).not.toHaveBeenCalled();
+  });
+
+  it("rejects approval if applying the invoice remittance fails", async () => {
+    const transaction = {
+      id: "transaction-1",
+      invoice: "invoice-1",
+      amount: 30,
+      status: "pending_approval",
+      proof: { fileId: "proof-1", fileName: "receipt.pdf", url: "https://example.com/receipt.pdf" },
+    };
+    mocks.getById.mockResolvedValue(transaction);
+    mocks.getPoolInvoice.mockResolvedValue({ data: invoice });
+    mocks.updateByStatus.mockResolvedValue({ ...transaction, status: "completed" });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: null });
+    await expect(
+      TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
+        decision: "approve",
+      })
+    ).rejects.toThrow("Transaction amount exceeds the invoice's remaining balance");
+    expect(mocks.recordTransaction).not.toHaveBeenCalled();
   });
 });
