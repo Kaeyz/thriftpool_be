@@ -3,7 +3,7 @@
  * /users/notification-preference:
  *   put:
  *     tags: [Users]
- *     summary: Update notification preferences
+ *     summary: Update my notification preferences
  *     security:
  *       - AuthToken: []
  *     requestBody:
@@ -26,7 +26,7 @@
  * /users/verify-account:
  *   put:
  *     tags: [Users]
- *     summary: Request account verification
+ *     summary: Request verification for my account
  *     security:
  *       - AuthToken: []
  *     responses:
@@ -43,7 +43,7 @@
  * /users/password:
  *   put:
  *     tags: [Users]
- *     summary: Update the current password
+ *     summary: Update my password
  *     security:
  *       - AuthToken: []
  *     requestBody:
@@ -66,7 +66,7 @@
  * /users/profile:
  *   put:
  *     tags: [Users]
- *     summary: Update the current profile
+ *     summary: Update my profile
  *     security:
  *       - AuthToken: []
  *     requestBody:
@@ -89,7 +89,7 @@
  * /users/email:
  *   put:
  *     tags: [Users]
- *     summary: Update the current email address
+ *     summary: Update my email address
  *     security:
  *       - AuthToken: []
  *     requestBody:
@@ -112,7 +112,7 @@
  * /users/profile-photo:
  *   delete:
  *     tags: [Users]
- *     summary: Delete the current admin's profile photo from storage and profile
+ *     summary: Remove my profile photo
  *     security:
  *       - AuthToken: []
  *     responses:
