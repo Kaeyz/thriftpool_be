@@ -4,6 +4,7 @@
     "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
     "typeRoots": ["./node_modules/@types"],
     "types": ["node", "multer"],
+    "jsx": "react-jsx",
     "rootDir": "./src",
     "outDir": "./dist",
     "paths": {

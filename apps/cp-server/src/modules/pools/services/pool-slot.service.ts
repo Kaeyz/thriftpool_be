@@ -5,14 +5,12 @@ import * as resp from "../common/pool.res";
 import { PoolSlotRepo } from "../db/repo/pool-slot.repo";
 import { PoolRepo } from "../db/repo/pool.repo";
 import { PoolUtils } from "./pool.utils";
-import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
-import { emailService } from "@/lib/helpers/email";
 import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { BankAccountService } from "@/modules/bank-accounts";
 import { CommunityMemberService } from "@/modules/community-members";
+import { NotificationService } from "@/modules/notifications";
 import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
-import { UserService } from "@/modules/users";
 
 export class PoolSlotService {
   static async getPoolRecord(ctx: Ctx, id: string) {
@@ -25,22 +23,25 @@ export class PoolSlotService {
     return { data, message: resp.pool_slot_retrieved };
   }
 
-  private static async notifyPoolOwners(ctx: Ctx, pool: PoolDoc | null, slotOwnerName: string, status: "approved" | "rejected") {
+  private static async notifyPoolOwners(
+    ctx: Ctx,
+    pool: PoolDoc | null,
+    poolSlotId: string,
+    slotOwnerName: string,
+    status: "approved" | "rejected"
+  ) {
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
 
     const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
     if (!poolOwner) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_owner_not_found);
 
-    const { data: owner } = await UserService.getUserById(ctx, poolOwner.member.user.id);
-    if (!owner) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_owner_not_found);
-
-    await emailService.send("PoolSlotStatus", owner.email.address, {
-      memberName: slotOwnerName,
-      recipientName: owner.firstName || "there",
-      recipientType: "pool_owner",
-      poolName: pool.name,
-      status,
-      platformUrl: getKeys().webAppUrl,
+    await NotificationService.createNotification(ctx, {
+      userId: poolOwner.member.user.id,
+      namespace: "web-app",
+      type: `pool_slot_${status === "approved" ? "accepted" : "rejected"}`,
+      title: "Pool slot update",
+      message: `${slotOwnerName || "A member"} ${status === "approved" ? "accepted" : "rejected"} their slot in ${pool.name}.`,
+      data: { poolId: pool.id, poolSlotId, status },
     });
   }
 
@@ -182,15 +183,15 @@ export class PoolSlotService {
     });
     if (!poolSlot) throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_slot_not_updated);
 
-    const recipientEmail = poolSlot.slotOwner?.member?.user?.email?.address;
-    if (recipientEmail) {
-      await emailService.send("PoolSlotStatus", recipientEmail, {
-        memberName: poolSlot.slotOwner.member.user.firstName || "there",
-        poolName: pool?.name,
-        status: "pending",
-        platformUrl: getKeys().webAppUrl,
-      });
-    }
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    await NotificationService.createNotification(ctx, {
+      userId: poolSlot.slotOwner.member.user.id,
+      namespace: "web-app",
+      type: "pool_slot_confirmation_requested",
+      title: "Pool slot confirmation",
+      message: `Please confirm your slot in ${pool.name}.`,
+      data: { poolId, poolSlotId, status: "pending" },
+    });
 
     return { data: PoolUtils.sanitizePoolSlot(poolSlot), message: resp.pool_slot_updated };
   }
@@ -229,7 +230,8 @@ export class PoolSlotService {
     await PoolSlotService.notifyPoolOwners(
       ctx,
       pool,
-      `${poolSlot.slotOwner.member.user.firstName} ${poolSlot.slotOwner.member.user.lastName}`.trim(),
+      poolSlotId,
+      [poolSlot.slotOwner.member.user.firstName, poolSlot.slotOwner.member.user.lastName].filter(Boolean).join(" "),
       "approved"
     );
 
@@ -258,8 +260,10 @@ export class PoolSlotService {
 
     await PoolSlotService.removePoolMemberIfUnused(ctx, poolId, poolSlot.slotOwner.member.id, poolSlotId);
 
-    const slotOwnerName = `${poolSlot.slotOwner.member.user.firstName} ${poolSlot.slotOwner.member.user.lastName}`.trim();
-    await PoolSlotService.notifyPoolOwners(ctx, pool, slotOwnerName, "rejected");
+    const slotOwnerName = [poolSlot.slotOwner.member.user.firstName, poolSlot.slotOwner.member.user.lastName]
+      .filter(Boolean)
+      .join(" ");
+    await PoolSlotService.notifyPoolOwners(ctx, pool, poolSlotId, slotOwnerName, "rejected");
 
     return { data: PoolUtils.sanitizePoolSlot(poolSlot), message: resp.pool_slot_rejected };
   }
@@ -280,15 +284,15 @@ export class PoolSlotService {
 
     await PoolSlotService.removePoolMemberIfUnused(ctx, poolId, poolSlot.slotOwner.member.id, poolSlotId);
 
-    const recipientEmail = poolSlot.slotOwner?.member?.user?.email?.address;
-    if (recipientEmail) {
-      await emailService.send("PoolSlotStatus", recipientEmail, {
-        memberName: poolSlot.slotOwner.member.user.firstName || "there",
-        poolName: pool?.name,
-        status: "revoked",
-        platformUrl: getKeys().webAppUrl,
-      });
-    }
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    await NotificationService.createNotification(ctx, {
+      userId: poolSlot.slotOwner.member.user.id,
+      namespace: "web-app",
+      type: "pool_slot_revoked",
+      title: "Pool slot revoked",
+      message: `Your slot in ${pool.name} has been revoked.`,
+      data: { poolId, poolSlotId, status: "revoked" },
+    });
 
     return { data: PoolUtils.sanitizePoolSlot(poolSlot), message: resp.pool_slot_revoked };
   }

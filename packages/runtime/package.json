@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./http": "./src/http/index.ts",
-    "./event-bus": "./src/event-bus/index.ts"
+    "./event-bus": "./src/event-bus/index.ts",
+    "./socket": "./src/socket/index.ts",
+    "./worker": "./src/worker/index.ts"
   },
   "scripts": {
     "build": "tsc -b"
@@ -18,16 +20,19 @@
     "@types/node": "catalog:",
     "@types/passport": "catalog:",
     "@types/passport-jwt": "catalog:",
+    "socket.io-client": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "dependencies": {
     "@packages/core": "workspace:*",
-    "express": "catalog:",
+    "bullmq": "catalog:",
     "cookie-parser": "catalog:",
-    "helmet": "catalog:",
     "cors": "catalog:",
+    "express": "catalog:",
+    "helmet": "catalog:",
     "ioredis": "^5.10.1",
+    "socket.io": "catalog:",
     "zod": "catalog:"
   }
 }

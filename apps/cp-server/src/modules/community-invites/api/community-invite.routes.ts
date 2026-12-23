@@ -20,7 +20,7 @@ export const webAppCommunityInviteRouter = (rootPath: string, router: Router) =>
 
   router.post(
     baseRoute,
-    useApiCtx({ authenticate: true, requireCommunity: true, roleConfig: { community: ["owner", "admin"] } }),
+    useApiCtx({ authenticate: true, requireCommunity: true, roleConfig: { community: ["owner", "admin"] }, dbTransaction: true }),
     validateHttpInput(CommunityInviteInputSchema, "body"),
     catchHttpError(CommunityInviteController.sendNewInvite)
   );

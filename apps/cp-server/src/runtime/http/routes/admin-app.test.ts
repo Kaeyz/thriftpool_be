@@ -13,6 +13,7 @@ import { AdminAppAuthSchemas } from "@/modules/auth/api/auth.admin-schema";
 import { AuthService } from "@/modules/auth/services/auth.service";
 import { CommunityMemberService } from "@/modules/community-members";
 import { InvoiceService } from "@/modules/invoices";
+import { NotificationService } from "@/modules/notifications";
 import { AdminAppPricingPlanSchemas, WebAppPricingPlanSchemas } from "@/modules/pricing-plans/api/pricing-plan.schema";
 import { PricingPlanApiService } from "@/modules/pricing-plans/services/pricing-plan.service";
 import { RoleService } from "@/modules/roles";
@@ -195,6 +196,30 @@ describe("admin app routing", () => {
     );
     expect((await request("/web-app/invoices?turnNumber=0")).status).toBe(422);
     expect(getInvoices).toHaveBeenCalledOnce();
+  });
+
+  it("scopes notification lists to the authenticated user and application", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "current-user", userType: "admin", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(NotificationService, "getUserNotifications").mockResolvedValue({
+      data: { data: [], count: 0, page: 2, limit: 5 },
+      message: "Notifications retrieved",
+    });
+    for (const app of ["web-app", "admin-app"] as const) {
+      const response = await request(`/${app}/notifications?page=2&limit=5&userId=other&namespace=other`);
+      expect(response.status).toBe(200);
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ requestSource: app }), {
+        userId: "current-user",
+        namespace: app,
+        page: 2,
+        limit: 5,
+      });
+    }
+    expect((await request("/web-app/notifications?page=invalid")).status).toBe(422);
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it("onboards with a validated invitation and does not expose admin registration or verify", async () => {

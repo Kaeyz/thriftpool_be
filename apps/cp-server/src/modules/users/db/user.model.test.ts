@@ -37,6 +37,11 @@ describe("User role auto-population", () => {
       const user = new User({ profilePhoto: { fileId: "file-1", fileName: "photo.png" } });
       expect(Object.keys(user.validateSync()?.errors ?? {})).toContain("profilePhoto.url");
     });
+
+    it("defaults the push preference for existing users", () => {
+      const user = User.hydrate({ _id: new Types.ObjectId(), notificationPreference: { inApp: true, email: true } });
+      expect(user.notificationPreference).toMatchObject({ inApp: true, email: true, push: false });
+    });
   });
 
   describe("pending admin names", () => {

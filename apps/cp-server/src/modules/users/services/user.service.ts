@@ -164,7 +164,13 @@ export class UserService {
     let user = await UserRepo.getById(ctx, userId);
     user = UserUtils.validateUser(user);
 
-    user = await UserRepo.update(ctx, userId, { notificationPreference: newPreference });
+    user = await UserRepo.update(ctx, userId, {
+      notificationPreference: {
+        inApp: newPreference.inApp,
+        email: newPreference.email,
+        push: newPreference.push ?? user.notificationPreference.push,
+      },
+    });
     user = UserUtils.validateUser(user);
 
     return { data: UserUtils.sanitize(user), message: resp.NOTIFICATION_PREFERENCE_UPDATED };

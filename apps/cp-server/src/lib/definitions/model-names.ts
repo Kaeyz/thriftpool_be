@@ -4,6 +4,7 @@ export const COMMUNITIES = "communities";
 export const COMMUNITY_MEMBERS = "community_members";
 export const COMMUNITY_INVITES = "community_invites";
 export const INVOICES = "invoices";
+export const NOTIFICATIONS = "notifications";
 export const POOLS = "pools";
 export const POOL_SLOTS = "pool_slots";
 export const PRICING_PLANS = "pricing_plans";

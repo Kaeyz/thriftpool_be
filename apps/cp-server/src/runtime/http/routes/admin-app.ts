@@ -3,6 +3,7 @@ import type { Router } from "express";
 import docsConfig from "@/api-docs/config/config";
 import { getKeys } from "@/config/keys";
 import { adminAppAuthRouter } from "@/modules/auth/api/auth.admin-routes";
+import { notificationRouter } from "@/modules/notifications/api/notification.routes";
 import { adminAppPricingPlanRouter } from "@/modules/pricing-plans/api/pricing-plan.route";
 import { adminAppRoleRouter } from "@/modules/roles/api/role.routes";
 import { adminAppSubscriptionRouter } from "@/modules/subscriptions/api/subscription.routes";
@@ -24,6 +25,7 @@ export const setupAdminAppRoutes = (router: Router) => {
 
   router = adminAppAuthRouter(rootPath, router);
   router = adminAppUserRouter(rootPath, router);
+  router = notificationRouter(rootPath, router);
   router = adminAppRoleRouter(rootPath, router);
   router = adminAppPricingPlanRouter(rootPath, router);
   router = adminAppSubscriptionRouter(rootPath, router);

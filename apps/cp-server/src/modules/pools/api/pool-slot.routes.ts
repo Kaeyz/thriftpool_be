@@ -23,6 +23,18 @@ export const webAppPoolSlotRouter = (rootPath: string, router: Router) => {
     requireCommunity: true,
     roleConfig: { community: communityOwner },
   });
+  const communityMembersWithTransaction = useApiCtx({
+    authenticate: true,
+    requireCommunity: true,
+    roleConfig: { community: allCommunityMembers },
+    dbTransaction: true,
+  });
+  const communityOwnerWithTransaction = useApiCtx({
+    authenticate: true,
+    requireCommunity: true,
+    roleConfig: { community: communityOwner },
+    dbTransaction: true,
+  });
 
   router.post(
     `${rootPath}/pools/:poolId/slots`,
@@ -42,14 +54,14 @@ export const webAppPoolSlotRouter = (rootPath: string, router: Router) => {
 
   router.put(
     `${baseRoute}/:id/confirm`,
-    communityOwnerOnly,
+    communityOwnerWithTransaction,
     validateHttpInput(PoolSlotIdParamsSchema, "params"),
     catchHttpError(PoolSlotController.confirmPoolSlot)
   );
 
   router.put(
     `${baseRoute}/:id/accept`,
-    communityMembers,
+    communityMembersWithTransaction,
     validateHttpInput(PoolSlotIdParamsSchema, "params"),
     validateHttpInput(PoolSlotPaymentInputSchema, "body"),
     catchHttpError(PoolSlotController.userAcceptSlot)
@@ -57,14 +69,14 @@ export const webAppPoolSlotRouter = (rootPath: string, router: Router) => {
 
   router.put(
     `${baseRoute}/:id/reject`,
-    communityMembers,
+    communityMembersWithTransaction,
     validateHttpInput(PoolSlotIdParamsSchema, "params"),
     catchHttpError(PoolSlotController.userRejectSlot)
   );
 
   router.put(
     `${baseRoute}/:id/revoke`,
-    communityOwnerOnly,
+    communityOwnerWithTransaction,
     validateHttpInput(PoolSlotIdParamsSchema, "params"),
     catchHttpError(PoolSlotController.adminRevokeSlot)
   );

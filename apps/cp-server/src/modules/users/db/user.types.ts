@@ -17,6 +17,7 @@ export type IUser = {
   notificationPreference: {
     inApp: boolean;
     email: boolean;
+    push: boolean;
   };
   token: Token | null;
 };

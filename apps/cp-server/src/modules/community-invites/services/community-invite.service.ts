@@ -14,6 +14,7 @@ import type { Ctx } from "@/lib/ctx/ctx.types";
 import { emailService } from "@/lib/helpers/email";
 import { CommunityService } from "@/modules/communities";
 import { CommunityMemberService } from "@/modules/community-members";
+import { NotificationService } from "@/modules/notifications";
 import { UserService } from "@/modules/users";
 
 export class CommunityInviteService {
@@ -31,10 +32,23 @@ export class CommunityInviteService {
       user: user ? user?.id : undefined,
     });
 
-    await emailService.send("MembersInvite", invite.emailAddress, {
-      communityName: ctx?.community?.name || "",
-      platformUrl: getKeys().webAppUrl,
-    });
+    if (user) {
+      await NotificationService.createNotification(ctx, {
+        userId: user.id,
+        namespace: "web-app",
+        type: "community_invitation",
+        title: "Community invitation",
+        message: `You have been invited to join ${ctx.community?.name || "a community"}.`,
+        data: { communityId, inviteId: invite.id },
+      });
+    } else {
+      const result = await emailService.send("MembersInvite", invite.emailAddress, {
+        communityName: ctx?.community?.name || "",
+        platformUrl: getKeys().webAppUrl,
+      });
+      if (result.status === "failed")
+        throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Community invitation email failed", result.data);
+    }
     return { data: CommunityInviteUtils.sanitize(invite), message: resp.COMMUNITY_INVITE_CREATED };
   }
 

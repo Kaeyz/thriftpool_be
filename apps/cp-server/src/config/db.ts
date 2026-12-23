@@ -73,6 +73,16 @@ export class DB {
     }, IDLE_TIMEOUT);
   }
 
+  static async shutdown() {
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    if (connecting) await connecting;
+    await mongoose.disconnect();
+    activeUsers = 0;
+  }
+
   static async dbMiddleware(req: Request, res: Response, next: NextFunction) {
     try {
       await DB.connectDB();

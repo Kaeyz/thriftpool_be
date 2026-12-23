@@ -15,6 +15,7 @@ export const UserTypeSchema = z.enum(["user", "admin"]);
 export const NotificationPreferenceSchema = z.object({
   inApp: z.boolean(),
   email: z.boolean(),
+  push: z.boolean().default(false),
 });
 
 export const UserSchema = z.object({
@@ -78,6 +79,7 @@ export const UpdateMyProfileSchema = z.object({
 export const UpdateMyNotificationPreferenceSchema = z.object({
   inApp: z.boolean(),
   email: z.boolean(),
+  push: z.boolean().optional(),
 });
 
 export const UpdateMyEmailSchema = z.object({
