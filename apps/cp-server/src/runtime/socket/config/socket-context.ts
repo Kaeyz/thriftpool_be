@@ -1,5 +1,6 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
 import type { SocketConnection } from "@packages/runtime/socket";
+import { socketService } from "../socket";
 import { authenticateServer, authenticateSocket } from "./socket-auth";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 
@@ -10,8 +11,9 @@ const socketConfig = (app: "web-app" | "admin-app") => async (connection: Socket
     await authenticateSocket(connection);
     const ctx: Ctx = connection.data.ctx;
     if (!ctx.loggedInUser) throw new AppError(StatusCodes.UNAUTHENTICATED);
-    await connection.join(`/${app}`);
-    await connection.join(`user:${ctx.loggedInUser.id}`);
+    const { namespace, room } = socketService.getUserTarget(app, ctx.loggedInUser.id);
+    await connection.join(namespace);
+    await connection.join(room);
     next();
   } catch (error) {
     if (!(error instanceof AppError)) {

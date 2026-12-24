@@ -6,26 +6,34 @@ import { NotificationService } from "./notification.service";
 import { emailService } from "@/lib/helpers/email";
 import { UserService } from "@/modules/users";
 import type { ISUser } from "@/modules/users/common/user.dto";
-import { socketService } from "@/runtime/socket";
+import { socketService } from "@/runtime/socket/socket";
+import { appWorker } from "@/runtime/worker/client";
 
-const socketMocks = vi.hoisted(() => ({ fetchSockets: vi.fn(), inRoom: vi.fn(), getIO: vi.fn(), emitEvent: vi.fn() }));
+const socketMocks = vi.hoisted(() => ({ isRoomConnected: vi.fn(), emitEvent: vi.fn() }));
 vi.mock("../db/notification.repo", () => ({
   NotificationRepo: {
     create: vi.fn(),
     getAll: vi.fn(),
+    getById: vi.fn(),
     getOwned: vi.fn(),
     markDelivered: vi.fn(),
     markRead: vi.fn(),
-    claimNext: vi.fn(),
-    startEmail: vi.fn(),
+    claimEmail: vi.fn(),
     finishEmail: vi.fn(),
-    finishDelivery: vi.fn(),
-    retry: vi.fn(),
   },
 }));
 vi.mock("@/config/keys", () => ({ getKeys: () => ({ webAppUrl: "https://app.example" }) }));
 vi.mock("@/modules/users", () => ({ UserService: { getUserById: vi.fn() } }));
-vi.mock("@/runtime/socket", () => ({ socketService: { getIO: socketMocks.getIO, emitEvent: socketMocks.emitEvent } }));
+vi.mock("@/runtime/socket/socket", () => ({
+  socketService: {
+    getUserTarget: (namespace: string, userId: string) => ({ namespace: `/${namespace}`, room: `user:${userId}` }),
+    isRoomConnected: socketMocks.isRoomConnected,
+    emitEvent: socketMocks.emitEvent,
+  },
+}));
+vi.mock("@/runtime/worker/client", () => ({
+  appWorker: { addQueue: vi.fn() },
+}));
 vi.mock("@/lib/helpers/email", () => ({
   emailService: { send: vi.fn() },
   adminEmailService: { send: vi.fn() },
@@ -50,21 +58,29 @@ describe("NotificationService", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(UserService.getUserById).mockResolvedValue({ data: user });
-    socketMocks.getIO.mockReturnValue({ in: socketMocks.inRoom });
-    socketMocks.inRoom.mockReturnValue({ fetchSockets: socketMocks.fetchSockets });
-    socketMocks.fetchSockets.mockResolvedValue([]);
+    socketMocks.isRoomConnected.mockResolvedValue(false);
   });
 
-  it("persists in the caller's context without emitting before commit", async () => {
+  it("persists and queues an immediate delivery and a delayed email check", async () => {
     const doc = notification();
     vi.mocked(NotificationRepo.create).mockResolvedValue(doc);
     const result = await NotificationService.createNotification(ctx, input);
     expect(NotificationRepo.create).toHaveBeenCalledWith(ctx, input);
     expect(result.data).toMatchObject({ user: userId, namespace: "web-app", title: "Title" });
+    expect(appWorker.addQueue).toHaveBeenNthCalledWith(1, "checkNotification", { notificationId: doc.id }, { delay: 10_000 });
+    expect(appWorker.addQueue).toHaveBeenNthCalledWith(2, "deliverNotification", { notificationId: doc.id });
     expect(socketService.emitEvent).not.toHaveBeenCalled();
   });
 
-  it("defaults the push channel for existing notifications", () => {
+  it("surfaces queueing failures", async () => {
+    const doc = notification();
+    vi.mocked(NotificationRepo.create).mockResolvedValue(doc);
+    vi.mocked(appWorker.addQueue).mockRejectedValue(new Error("queue unavailable"));
+    await expect(NotificationService.createNotification(ctx, input)).rejects.toThrow("queue unavailable");
+    expect(appWorker.addQueue).toHaveBeenCalledOnce();
+  });
+
+  it("defaults the push channel on existing notifications without adding delivery tracking", () => {
     const doc = NotificationModel.hydrate({
       _id: new Types.ObjectId(),
       user: userId,
@@ -72,6 +88,7 @@ describe("NotificationService", () => {
       channels: { inApp: true, email: false },
     });
     expect(doc.channels.push).toBe(false);
+    expect(doc.toObject()).not.toHaveProperty("delivery");
   });
 
   it.each([
@@ -83,81 +100,122 @@ describe("NotificationService", () => {
     vi.mocked(UserService.getUserById).mockResolvedValue({
       data: { ...user, notificationPreference: { ...channels, email: true } },
     });
-    socketMocks.fetchSockets.mockResolvedValue([{}]);
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    vi.mocked(NotificationRepo.finishDelivery).mockResolvedValue(doc);
+    socketMocks.isRoomConnected.mockResolvedValue(true);
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
 
-    await NotificationService.processPending(ctx);
-    expect(socketMocks.getIO).toHaveBeenCalledWith("/web-app");
-    expect(socketMocks.inRoom).toHaveBeenCalledWith(`user:${userId}`);
+    await NotificationService.deliverNotification(ctx, doc.id);
+    expect(socketMocks.isRoomConnected).toHaveBeenCalledWith("/web-app", `user:${userId}`);
     expect(socketService.emitEvent).toHaveBeenCalledWith(
       expect.objectContaining({ eventName: "notifications", body: expect.objectContaining({ deliveryChannels: channels }) }),
       `user:${userId}`
     );
     expect(emailService.send).not.toHaveBeenCalled();
-    expect(NotificationRepo.finishDelivery).toHaveBeenCalledWith(ctx, doc.id, expect.any(String), false);
+    expect(doc.status).toBe("pending");
   });
 
-  it("skips an online user with neither socket channel enabled, even when email is enabled", async () => {
+  it.each([
+    { online: false, inApp: true, push: true },
+    { online: true, inApp: false, push: false },
+  ])("does not emit without an eligible connected socket", async ({ online, inApp, push }) => {
     const doc = notification();
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
     vi.mocked(UserService.getUserById).mockResolvedValue({
-      data: { ...user, notificationPreference: { inApp: false, push: false, email: true } },
+      data: { ...user, notificationPreference: { inApp, push, email: true } },
     });
-    socketMocks.fetchSockets.mockResolvedValue([{}]);
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    vi.mocked(NotificationRepo.finishDelivery).mockResolvedValue(doc);
-    await NotificationService.processPending(ctx);
+    socketMocks.isRoomConnected.mockResolvedValue(online);
+    await NotificationService.deliverNotification(ctx, doc.id);
     expect(socketService.emitEvent).not.toHaveBeenCalled();
     expect(emailService.send).not.toHaveBeenCalled();
-    expect(NotificationRepo.finishDelivery).toHaveBeenCalledWith(ctx, doc.id, expect.any(String), true);
+    expect(doc.status).toBe("pending");
   });
 
-  it("emails an offline user when enabled", async () => {
+  it("emails a still-pending notification even when the user is online", async () => {
     const doc = notification();
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    vi.mocked(NotificationRepo.startEmail).mockResolvedValue(doc);
+    socketMocks.isRoomConnected.mockResolvedValue(true);
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
     vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(doc);
     vi.mocked(emailService.send).mockResolvedValue({ status: "success", data: null });
-    await NotificationService.processPending(ctx);
+    await NotificationService.checkNotification(ctx, doc.id);
+    expect(UserService.getUserById).toHaveBeenCalledWith(ctx, userId, {});
     expect(emailService.send).toHaveBeenCalledWith("notification", user.email.address, {
       title: "Title",
       message: "Message",
       platformUrl: "https://app.example",
     });
-    expect(socketService.emitEvent).not.toHaveBeenCalled();
-    expect(NotificationRepo.finishEmail).toHaveBeenCalledWith(ctx, doc.id, expect.any(String));
+    expect(NotificationRepo.finishEmail).toHaveBeenCalledWith(ctx, doc.id, true);
   });
 
-  it("skips an offline user when email is disabled", async () => {
+  it("does not email when the notification was acknowledged or read", async () => {
     const doc = notification();
+    doc.status = "read";
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    await NotificationService.checkNotification(ctx, doc.id);
+    expect(NotificationRepo.claimEmail).not.toHaveBeenCalled();
+    expect(emailService.send).not.toHaveBeenCalled();
+  });
+
+  it("does not email when email is disabled", async () => {
+    const doc = notification();
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
     vi.mocked(UserService.getUserById).mockResolvedValue({
       data: { ...user, notificationPreference: { inApp: true, push: true, email: false } },
     });
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    vi.mocked(NotificationRepo.finishDelivery).mockResolvedValue(doc);
-    await NotificationService.processPending(ctx);
+    await NotificationService.checkNotification(ctx, doc.id);
+    expect(NotificationRepo.claimEmail).not.toHaveBeenCalled();
     expect(emailService.send).not.toHaveBeenCalled();
-    expect(socketService.emitEvent).not.toHaveBeenCalled();
-    expect(NotificationRepo.finishDelivery).toHaveBeenCalledWith(ctx, doc.id, expect.any(String), true);
-  });
-
-  it("releases a failed email for retry and surfaces the failure", async () => {
-    const doc = notification();
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc);
-    vi.mocked(NotificationRepo.startEmail).mockResolvedValue(doc);
-    vi.mocked(NotificationRepo.retry).mockResolvedValue(doc);
-    vi.mocked(emailService.send).mockRejectedValue(new Error("mail unavailable"));
-    await expect(NotificationService.processPending(ctx)).rejects.toThrow("mail unavailable");
-    expect(NotificationRepo.retry).toHaveBeenCalledWith(ctx, doc.id, expect.any(String), expect.any(Date));
   });
 
   it("does not email when acknowledgement wins the email claim", async () => {
     const doc = notification();
-    vi.mocked(NotificationRepo.claimNext).mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    vi.mocked(NotificationRepo.startEmail).mockResolvedValue(null);
-    vi.mocked(NotificationRepo.finishDelivery).mockResolvedValue(doc);
-    await NotificationService.processPending(ctx);
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(null);
+    await NotificationService.checkNotification(ctx, doc.id);
     expect(emailService.send).not.toHaveBeenCalled();
+  });
+
+  it("resets a failed email and surfaces the failure without retrying", async () => {
+    const doc = notification();
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(doc);
+    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: "mail unavailable" });
+    await expect(NotificationService.checkNotification(ctx, doc.id)).rejects.toMatchObject({
+      errorCode: 500,
+      message: "Notification email failed",
+      data: "mail unavailable",
+    });
+    expect(NotificationRepo.finishEmail).toHaveBeenCalledWith(ctx, doc.id, false);
+  });
+
+  it("propagates unexpected email errors to the worker without resetting the claim", async () => {
+    const doc = notification();
+    const emailError = new Error("mail unavailable");
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
+    vi.mocked(emailService.send).mockRejectedValue(emailError);
+    await expect(NotificationService.checkNotification(ctx, doc.id)).rejects.toBe(emailError);
+    expect(NotificationRepo.finishEmail).not.toHaveBeenCalled();
+    expect(emailService.send).toHaveBeenCalledOnce();
+  });
+
+  it("throws an AppError when a reported email failure cannot be reset", async () => {
+    const doc = notification();
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
+    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: "mail unavailable" });
+    vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(null);
+    await expect(NotificationService.checkNotification(ctx, doc.id)).rejects.toMatchObject({
+      errorCode: 500,
+      message: "Notification could not be reset",
+      data: "mail unavailable",
+    });
+  });
+
+  it("reports a notification whose transaction is not yet visible", async () => {
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(null);
+    await expect(NotificationService.deliverNotification(ctx, userId)).rejects.toMatchObject({ errorCode: 404 });
+    await expect(NotificationService.checkNotification(ctx, userId)).rejects.toMatchObject({ errorCode: 404 });
   });
 
   it("scopes read updates to the recipient and namespace", async () => {

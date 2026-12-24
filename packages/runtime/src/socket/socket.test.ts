@@ -50,6 +50,10 @@ describe("Socket", () => {
     expect(socket.isConnected("north:user-1")).toBe(true);
     expect(socket.isConnected("south:user-1")).toBe(true);
     expect(new Socket().isConnected("north:user-1")).toBe(false);
+    expect(await socket.isRoomConnected("/notifications", "tenant:north")).toBe(true);
+    expect(await socket.isRoomConnected("/notifications", "tenant:missing")).toBe(false);
+    socket.registerNamespace("/other");
+    expect(await socket.isRoomConnected("/other", "tenant:north")).toBe(false);
 
     const firstEvents = vi.fn();
     const secondEvents = vi.fn();
@@ -79,8 +83,10 @@ describe("Socket", () => {
     first.disconnect();
     await vi.waitFor(() => expect(namespace.sockets.size).toBe(2));
     expect(socket.isConnected("north:user-1")).toBe(true);
+    expect(await socket.isRoomConnected("/notifications", "tenant:north")).toBe(true);
     second.disconnect();
     await vi.waitFor(() => expect(socket.isConnected("north:user-1")).toBe(false));
+    expect(await socket.isRoomConnected("/notifications", "tenant:north")).toBe(false);
     expect(socket.isConnected("south:user-1")).toBe(true);
 
     const rejected = connect(`${url}/notifications`, { forceNew: true, reconnection: false });
@@ -100,6 +106,7 @@ describe("Socket", () => {
     socket.registerNamespace("/events");
     expect(() => socket.registerNamespace("/events")).toThrow("already registered");
     expect(() => socket.getIO("/unknown")).toThrow("not registered");
+    await expect(socket.isRoomConnected("/unknown", "room")).rejects.toThrow("not registered");
     expect(() => socket.emitEvent({ namespace: "/unknown", eventName: "event", eventEmit: "key", body: null })).toThrow(
       "not registered"
     );

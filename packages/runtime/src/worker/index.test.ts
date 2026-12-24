@@ -2,20 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppWorker } from "./index";
 
 const mocks = vi.hoisted(() => ({
-  queue: {
-    on: vi.fn(),
-    waitUntilReady: vi.fn().mockResolvedValue(undefined),
-    add: vi.fn().mockResolvedValue(undefined),
-    upsertJobScheduler: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-  },
-  worker: {
-    on: vi.fn(),
-    waitUntilReady: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue(undefined),
-  },
+  queues: new Map<string, {
+    on: ReturnType<typeof vi.fn>;
+    waitUntilReady: ReturnType<typeof vi.fn>;
+    add: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+  }>(),
+  workers: new Map<string, {
+    process: (job: { data: unknown }) => Promise<unknown>;
+    on: ReturnType<typeof vi.fn>;
+    waitUntilReady: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+  }>(),
   connection: { on: vi.fn(), quit: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn() },
-  processor: undefined as ((job: { name: string; data: unknown }) => Promise<unknown>) | undefined,
+  failReady: false,
 }));
 
 vi.mock("ioredis", () => ({
@@ -24,61 +24,96 @@ vi.mock("ioredis", () => ({
   }),
 }));
 vi.mock("bullmq", () => ({
-  Queue: vi.fn().mockImplementation(function () {
-    return mocks.queue;
+  Queue: vi.fn().mockImplementation(function (name: string) {
+    const queue = {
+      on: vi.fn(),
+      waitUntilReady: mocks.failReady
+        ? vi.fn().mockRejectedValue(new Error("not ready"))
+        : vi.fn().mockResolvedValue(undefined),
+      add: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    mocks.queues.set(name, queue);
+    return queue;
   }),
-  Worker: vi.fn().mockImplementation(function (_name: string, process: typeof mocks.processor) {
-    mocks.processor = process;
-    return mocks.worker;
+  Worker: vi.fn().mockImplementation(function (name: string, process: (job: { data: unknown }) => Promise<unknown>) {
+    const worker = {
+      process,
+      on: vi.fn(),
+      waitUntilReady: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    mocks.workers.set(name, worker);
+    return worker;
   }),
 }));
 
 describe("AppWorker", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.queues.clear();
+    mocks.workers.clear();
+    mocks.failReady = false;
+  });
 
-  it("runs jobs, schedules recurring work, and closes its connections", async () => {
-    const process = vi.fn().mockResolvedValue("done");
-    const worker = new AppWorker({ name: "test", redisUrl: "redis://localhost", process });
-    await worker.init();
-    expect(await mocks.processor?.({ name: "event", data: { id: 1 } })).toBe("done");
-    expect(process).toHaveBeenCalledWith("event", { id: 1 });
-    await worker.add("event", { id: 1 }, { delay: 10_000 });
-    expect(mocks.queue.add).toHaveBeenCalledWith("event", { id: 1 }, { delay: 10_000 });
-    await worker.schedule("poll", 5_000);
-    expect(mocks.queue.upsertJobScheduler).toHaveBeenCalledWith(
-      "poll",
-      { every: 5_000 },
-      expect.objectContaining({ name: "poll", opts: expect.objectContaining({ removeOnComplete: true }) })
-    );
+  it("uses a separate queue and worker for each event", async () => {
+    const deliver = vi.fn().mockResolvedValue("delivered");
+    const check = vi.fn().mockResolvedValue("checked");
+    const run = vi.fn((handler: () => Promise<unknown>) => handler());
+    const events = { deliver, check };
+    const worker = new AppWorker<typeof events>({ name: "test", redisUrl: "redis://localhost", run });
+    await worker.init(events);
+
+    expect(await mocks.workers.get("test-deliver")?.process({ data: { id: 1 } })).toBe("delivered");
+    expect(deliver).toHaveBeenCalledWith({ id: 1 });
+    expect(run).toHaveBeenCalledOnce();
+    await worker.addQueue("check", { id: 1 }, { delay: 10_000 });
+    expect(mocks.queues.get("test-check")?.add).toHaveBeenCalledWith("check", { id: 1 }, { delay: 10_000 });
+    expect(mocks.queues.get("test-deliver")?.add).not.toHaveBeenCalled();
+
     await worker.close();
-    expect(mocks.worker.close).toHaveBeenCalledOnce();
-    expect(mocks.queue.close).toHaveBeenCalledOnce();
+    for (const queue of mocks.queues.values()) expect(queue.close).toHaveBeenCalledOnce();
+    for (const eventWorker of mocks.workers.values()) expect(eventWorker.close).toHaveBeenCalledOnce();
     expect(mocks.connection.quit).toHaveBeenCalledOnce();
   });
 
-  it("propagates processor failures", async () => {
-    const process = vi.fn().mockRejectedValue(new Error("job failed"));
-    const worker = new AppWorker({ name: "test", redisUrl: "redis://localhost", process });
-    await worker.init();
-    await expect(mocks.processor?.({ name: "event", data: {} })).rejects.toThrow("job failed");
+  it("propagates event failures", async () => {
+    const event = vi.fn().mockRejectedValue(new Error("job failed"));
+    const events = { event };
+    const worker = new AppWorker<typeof events>({
+      name: "test",
+      redisUrl: "redis://localhost",
+    });
+    await worker.init(events);
+    await expect(mocks.workers.get("test-event")?.process({ data: {} })).rejects.toThrow("job failed");
     await worker.close();
   });
 
   it("cleans up partially initialized resources when startup fails", async () => {
-    mocks.queue.waitUntilReady.mockRejectedValueOnce(new Error("not ready"));
-    const worker = new AppWorker({ name: "test", redisUrl: "redis://localhost", process: vi.fn() });
-    await expect(worker.init()).rejects.toThrow("not ready");
+    mocks.failReady = true;
+    const events = { event: vi.fn() };
+    const worker = new AppWorker<typeof events>({
+      name: "test",
+      redisUrl: "redis://localhost",
+      run: (handler) => handler(),
+    });
+    await expect(worker.init(events)).rejects.toThrow("not ready");
     expect(mocks.connection.disconnect).toHaveBeenCalledOnce();
-    expect(mocks.worker.close).toHaveBeenCalledWith(true);
-    expect(mocks.queue.close).toHaveBeenCalledOnce();
+    expect(mocks.workers.get("test-event")?.close).toHaveBeenCalledWith(true);
+    expect(mocks.queues.get("test-event")?.close).toHaveBeenCalledOnce();
   });
 
-  it("closes the Redis connection even if queue shutdown fails", async () => {
-    const worker = new AppWorker({ name: "test", redisUrl: "redis://localhost", process: vi.fn() });
-    await worker.init();
-    mocks.queue.close.mockRejectedValueOnce(new Error("queue close failed"));
+  it("closes remaining resources even if queue shutdown fails", async () => {
+    const events = { event: vi.fn() };
+    const worker = new AppWorker<typeof events>({
+      name: "test",
+      redisUrl: "redis://localhost",
+      run: (handler) => handler(),
+    });
+    await worker.init(events);
+    mocks.queues.get("test-event")?.close.mockRejectedValueOnce(new Error("queue close failed"));
     await expect(worker.close()).rejects.toThrow("Worker cleanup failed");
-    expect(mocks.worker.close).toHaveBeenCalledOnce();
+    expect(mocks.workers.get("test-event")?.close).toHaveBeenCalledOnce();
     expect(mocks.connection.quit).toHaveBeenCalledOnce();
   });
 });

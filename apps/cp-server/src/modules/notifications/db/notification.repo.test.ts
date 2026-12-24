@@ -53,11 +53,21 @@ describe("NotificationRepo", () => {
     );
   });
 
-  it("only claims email for a pending notification with the current lease", async () => {
-    await NotificationRepo.startEmail(ctx, "notification", "lease");
+  it("only claims email for a pending notification", async () => {
+    await NotificationRepo.claimEmail(ctx, "notification");
     expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: "notification", "delivery.leaseId": "lease", status: { $in: ["pending", "sending"] } },
+      { _id: "notification", status: "pending" },
       { $set: { status: "sending" } },
+      expect.any(Object)
+    );
+  });
+
+  it("records email delivery without overwriting a concurrent read", async () => {
+    mocks.findOneAndUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: "read" });
+    await NotificationRepo.finishEmail(ctx, "notification", true);
+    expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: "notification", status: { $in: ["delivered", "read"] } },
+      { $set: { "channels.email": true } },
       expect.any(Object)
     );
   });

@@ -1,16 +1,29 @@
 # Frontend notifications
 
+Backend async handlers are separated into `async/notification.jobs.ts` for queued jobs,
+`async/notification.emit.ts` for outgoing notifications, and
+`async/notification.events.ts` for incoming acknowledgements and read events.
+
+The service imports the worker client and socket instance without importing their
+handler-registration modules. Worker setup registers handlers with `appWorker.init(events)`,
+so jobs and socket events can import `NotificationService` directly without a runtime cycle.
+Reported email failures reset the notification to pending and throw an `AppError`.
+Unexpected exceptions propagate to the worker without a service-level catch and
+can leave the notification in `sending`, requiring manual recovery.
+
 ## Delivery
 
-Notifications are saved for the recipient and app namespace before delivery. The worker checks for new records about every five seconds:
+Notifications are saved for the recipient and app namespace. Each notification queues an immediate socket delivery job and an email check delayed by ten seconds, on separate queues:
 
-- If the user has a socket connected to that namespace, the server emits `notifications` when either `inApp` or `push` is enabled. Both enabled channels are included in the same event.
-- If the user is offline, the server sends email only when `email` is enabled.
-- Otherwise, delivery is skipped. The notification remains available in the list.
+- The socket job emits `notifications` if the user is connected to that namespace and either `inApp` or `push` is enabled. Both enabled channels are included in the same event.
+- The email check sends email if the notification is still pending and the user's `email` preference is enabled. A delivery acknowledgement or read update received before the email is claimed prevents the fallback, even when the user is online.
+- If no channel succeeds or email is disabled, the notification remains pending and available in the list.
 
-Push delivery is handled by the frontend and requires an active socket. This is not a backend push service and does not reach offline devices. A missing socket acknowledgement does not trigger an email. A user who disconnects between the online check and the event may miss the real-time event; fetch the list on reconnect.
+Push delivery is handled by the frontend and requires an active socket. This is not a backend push service and does not reach offline devices. A user who misses the real-time event can fetch the list on reconnect.
 
 Presence and socket rooms are currently local to one server instance. Multi-instance deployments need a shared Socket.IO adapter before online detection and real-time delivery work across instances.
+
+The worker requires Redis and maintains its connections while running. If the server sleeps, jobs wait until a worker is running again. Jobs are not automatically retried: a job can fail if it runs before the transaction commits. A crash during an email send can leave the notification in `sending` and require manual recovery. Notifications left pending by the previous polling implementation are not automatically queued. Jobs already queued under the previous `notification-deliver` and `notification-check` queue names are not consumed by the new event queues.
 
 ## Connect and fetch
 
@@ -82,7 +95,7 @@ function registerNotifications(
     if (body.deliveryChannels.inApp) void deliver(body, "inApp");
     if (body.deliveryChannels.push) void deliver(body, "push");
   };
-  const onError = (error: { message: string; data?: unknown }) => {
+  const onError = (error: { errorCode: number; type: string; message: string; data: unknown }) => {
     console.error("Notification update failed", error);
     refresh();
   };
@@ -100,7 +113,8 @@ function registerNotifications(
 }
 ```
 
-Only acknowledge a channel after it succeeds. If both succeed, acknowledge each separately. Multiple tabs or devices may receive the same event; coordinate or deduplicate displays as appropriate.
+`notification:error` uses the same `AppError` shape as HTTP errors: `errorCode`, `type`, `message`, and `data`.
+Only acknowledge a channel after it succeeds. If both succeed, acknowledge each separately. A success or read update arriving after an email send has started cannot cancel the send. Multiple tabs or devices may receive the same event; coordinate or deduplicate displays as appropriate.
 
 When the user reads an item:
 

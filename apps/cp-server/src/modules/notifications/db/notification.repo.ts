@@ -22,6 +22,10 @@ export class NotificationRepo {
     return NotificationModel.findOne({ _id: id, user: userId, namespace }, null, { session: ctx.session });
   }
 
+  static getById(ctx: Ctx, id: string): Promise<NotificationDoc | null> {
+    return NotificationModel.findById(id, null, { session: ctx.session });
+  }
+
   static async getAll(ctx: Ctx, query: GetNotificationsQuery) {
     const { skip, page, limit } = buildPagination(query.page, query.limit);
     const filter = { user: query.userId, namespace: query.namespace };
@@ -65,59 +69,28 @@ export class NotificationRepo {
     );
   }
 
-  static claimNext(ctx: Ctx, leaseId: string, now: Date, leaseUntil: Date): Promise<NotificationDoc | null> {
+  static claimEmail(ctx: Ctx, id: string): Promise<NotificationDoc | null> {
     return NotificationModel.findOneAndUpdate(
-      {
-        "delivery.phase": { $in: ["inApp", "email"] },
-        "delivery.nextAttemptAt": { $lte: now },
-        $or: [{ "delivery.leaseUntil": null }, { "delivery.leaseUntil": { $lte: now } }],
-      },
-      { $set: { "delivery.leaseId": leaseId, "delivery.leaseUntil": leaseUntil } },
-      { new: true, sort: { "delivery.nextAttemptAt": 1 }, session: ctx.session }
-    );
-  }
-
-  static startEmail(ctx: Ctx, id: string, leaseId: string): Promise<NotificationDoc | null> {
-    return NotificationModel.findOneAndUpdate(
-      { _id: id, "delivery.leaseId": leaseId, status: { $in: ["pending", "sending"] } },
+      { _id: id, status: "pending" },
       { $set: { status: "sending" } },
       { new: true, session: ctx.session }
     );
   }
 
-  static async finishEmail(ctx: Ctx, id: string, leaseId: string): Promise<NotificationDoc | null> {
-    const filter = { _id: id, "delivery.leaseId": leaseId };
-    const update = { "delivery.phase": "done", "delivery.leaseId": null, "delivery.leaseUntil": null, "channels.email": true };
+  static async finishEmail(ctx: Ctx, id: string, sent: boolean): Promise<NotificationDoc | null> {
     const result = await NotificationModel.findOneAndUpdate(
-      { ...filter, status: "sending" },
-      { $set: { ...update, status: "sent" } },
+      { _id: id, status: "sending" },
+      { $set: sent ? { status: "sent", "channels.email": true } : { status: "pending" } },
       { new: true, session: ctx.session }
     );
     if (result) return result;
-    return NotificationModel.findOneAndUpdate(filter, { $set: update }, { new: true, session: ctx.session });
-  }
-
-  static async finishDelivery(ctx: Ctx, id: string, leaseId: string, skipped = false): Promise<NotificationDoc | null> {
-    const filter = { _id: id, "delivery.leaseId": leaseId };
-    const update = { "delivery.phase": "done", "delivery.leaseId": null, "delivery.leaseUntil": null };
-    const result = await NotificationModel.findOneAndUpdate(
-      { ...filter, status: skipped ? { $in: ["pending", "sending"] } : "sending" },
-      { $set: { ...update, status: skipped ? "skipped" : "pending" } },
-      { new: true, session: ctx.session }
-    );
-    if (result) return result;
-    return NotificationModel.findOneAndUpdate(filter, { $set: update }, { new: true, session: ctx.session });
-  }
-
-  static async retry(ctx: Ctx, id: string, leaseId: string, nextAttemptAt: Date): Promise<NotificationDoc | null> {
-    const filter = { _id: id, "delivery.leaseId": leaseId };
-    const update = { "delivery.nextAttemptAt": nextAttemptAt, "delivery.leaseId": null, "delivery.leaseUntil": null };
-    const result = await NotificationModel.findOneAndUpdate(
-      { ...filter, status: "sending" },
-      { $set: { ...update, status: "pending" } },
-      { new: true, session: ctx.session }
-    );
-    if (result) return result;
-    return NotificationModel.findOneAndUpdate(filter, { $set: update }, { new: true, session: ctx.session });
+    if (sent) {
+      return NotificationModel.findOneAndUpdate(
+        { _id: id, status: { $in: ["delivered", "read"] } },
+        { $set: { "channels.email": true } },
+        { new: true, session: ctx.session }
+      );
+    }
+    return NotificationRepo.getById(ctx, id);
   }
 }

@@ -88,7 +88,7 @@ describe("application socket namespaces", () => {
     await socketService.close();
   });
 
-  it("authenticates, joins namespace rooms, and isolates room broadcasts and example replies", async () => {
+  it("authenticates, joins namespace rooms, and isolates room broadcasts", async () => {
     const web = open("/web-app", { token: token("user") });
     const admin = open("/admin-app", { token: token("admin") });
     await Promise.all([connected(web), connected(admin)]);
@@ -99,22 +99,18 @@ describe("application socket namespaces", () => {
     expect(UserService.getUserById).toHaveBeenCalledWith({ requestSource: "admin-app" }, "admin");
     expect(DB.disconnectDB).toHaveBeenCalledTimes(2);
 
-    const webMessage = new Promise<unknown>((resolve) => web.once("example:announcement", resolve));
+    const webMessage = new Promise<unknown>((resolve) => web.once("test:announcement", resolve));
     const adminMessage = vi.fn();
-    admin.on("example:announcement", adminMessage);
+    admin.on("test:announcement", adminMessage);
     socketService.emitEvent(
-      { namespace: "/web-app", eventName: "example:announcement", eventEmit: "example:announcement", body: { text: "Hello" } },
+      { namespace: "/web-app", eventName: "test:announcement", eventEmit: "test:announcement", body: { text: "Hello" } },
       "/web-app"
     );
-    expect(await webMessage).toEqual({ eventEmit: "example:announcement", body: { text: "Hello" } });
-    const pong = new Promise<unknown>((resolve) => admin.once("example:pong", resolve));
-    admin.emit("example:ping");
-    expect(await pong).toEqual({ eventEmit: "example:pong", body: { namespace: "/admin-app" } });
+    expect(await webMessage).toEqual({ eventEmit: "test:announcement", body: { text: "Hello" } });
+    const barrier = new Promise<void>((resolve) => admin.once("test:barrier", () => resolve()));
+    socketService.getIO("/admin-app").emit("test:barrier");
+    await barrier;
     expect(adminMessage).not.toHaveBeenCalled();
-
-    const webPong = new Promise<unknown>((resolve) => web.once("example:pong", resolve));
-    web.emit("example:ping");
-    expect(await webPong).toEqual({ eventEmit: "example:pong", body: { namespace: "/web-app" } });
   });
 
   it("rejects invalid credentials, tokens, users, and non-admins", async () => {
@@ -174,20 +170,18 @@ describe("application socket namespaces", () => {
       createdAt: new Date("2026-01-01T00:00:00.000Z"),
       readAt: null,
     } as never;
-    const claimNext = vi.spyOn(NotificationRepo, "claimNext").mockResolvedValueOnce(doc).mockResolvedValueOnce(null);
-    const finishDelivery = vi.spyOn(NotificationRepo, "finishDelivery").mockResolvedValue(doc);
+    const getById = vi.spyOn(NotificationRepo, "getById").mockResolvedValueOnce(doc);
     try {
-      await NotificationService.processPending({ requestSource: "system" });
+      await NotificationService.deliverNotification({ requestSource: "system" }, "notification-id");
       expect(await notification).toEqual({
         eventEmit: "notifications-user",
         body: expect.objectContaining({ title: "Private", deliveryChannels: { inApp: true, push: false } }),
       });
     } finally {
-      claimNext.mockRestore();
-      finishDelivery.mockRestore();
+      getById.mockRestore();
     }
-    const barrier = new Promise<void>((resolve) => other.once("example:pong", () => resolve()));
-    other.emit("example:ping");
+    const barrier = new Promise<void>((resolve) => other.once("test:barrier", () => resolve()));
+    socketService.getIO("/web-app").to("user:admin").emit("test:barrier");
     await barrier;
     expect(otherMessages).not.toHaveBeenCalled();
 
@@ -204,6 +198,41 @@ describe("application socket namespaces", () => {
       );
     } finally {
       markRead.mockRestore();
+    }
+  });
+
+  it.each(["notification:success", "notification:read"])("reports invalid %s without accessing the database", async (event) => {
+    const recipient = open("/web-app", { token: token("user") });
+    await connected(recipient);
+    vi.mocked(DB.connectDB).mockClear();
+    const error = new Promise<unknown>((resolve) => recipient.once("notification:error", resolve));
+    recipient.emit(event, {});
+    expect(await error).toEqual({
+      errorCode: 422,
+      type: "Input Validation Error",
+      message: "Invalid notification event",
+      data: expect.anything(),
+    });
+    expect(DB.connectDB).not.toHaveBeenCalled();
+  });
+
+  it("reports unexpected socket errors in the AppError format without exposing details", async () => {
+    const recipient = open("/web-app", { token: token("user") });
+    await connected(recipient);
+    const markRead = vi.spyOn(NotificationService, "markRead").mockRejectedValue(new Error("private failure"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const error = new Promise<unknown>((resolve) => recipient.once("notification:error", resolve));
+      recipient.emit("notification:read", { notificationID: "507f191e810c19729de860eb" });
+      expect(await error).toEqual({
+        errorCode: 500,
+        type: "Internal Server Error",
+        message: "Notification update failed",
+        data: null,
+      });
+    } finally {
+      markRead.mockRestore();
+      log.mockRestore();
     }
   });
 

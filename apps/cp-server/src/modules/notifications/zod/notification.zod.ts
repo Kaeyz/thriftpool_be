@@ -50,3 +50,6 @@ export const NotificationSuccessEventSchema = z.object({
 export const NotificationReadEventSchema = z.object({
   notificationID: FieldSchemas.dbIdSchema("notificationID"),
 });
+export const NotificationJobSchema = z.object({
+  notificationId: FieldSchemas.dbIdSchema("notificationId"),
+});

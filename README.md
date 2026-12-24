@@ -131,6 +131,10 @@ Clients must first be joined to the room by app-owned code. Call
 for process-local presence; choose keys that include any
 tenant and user identifiers needed for isolation. Room membership and presence
 tracking are not authentication. Configure these explicitly in the app.
+Use `await socket.isRoomConnected(namespace, room)` to check whether a room has
+any connected sockets through the namespace's Socket.IO adapter.
+Use `socket.getUserTarget(namespace, userId)` to generate a slash-prefixed
+namespace and a private `user:<userId>` room for joining and delivery.
 
 `socket.close()` disconnects clients and closes the attached HTTP server; use it
 instead of closing that server separately during shutdown. The service does not
@@ -154,38 +158,8 @@ is not automatically closed when its token expires.
 Application errors are reported through `connect_error`, with the `AppError`
 payload (including `errorCode` and `message`) in the error's `data` property.
 
-Both namespaces provide an example: `example:ping` replies to the sender with
-`example:pong`. For example, using `socket.io-client` in a trusted client:
-
-```ts
-import { io } from "socket.io-client";
-
-const connection = io(`${serverUrl}/web-app`, {
-  auth: { username, password, token: accessToken },
-});
-connection.on("connect", () => connection.emit("example:ping"));
-connection.on("example:pong", (payload) => console.log(payload));
-connection.on("connect_error", (error) => console.error(error.message));
-```
-
-Use `/admin-app` with an admin access token for the other namespace. On the
-server, create and emit an event to a namespace room as follows:
-
-```ts
-import { socketService } from "@/runtime/socket";
-
-const announcement = socketService.createEmitType<{ text: string }>({
-  namespace: "/web-app", // use "/admin-app" for the admin room
-  eventName: "example:announcement",
-  eventEmit: () => "example:announcement",
-});
-socketService.emitEvent(announcement.create({ args: [], body: { text: "Hello" } }), "/web-app");
-```
-
-Listen with `connection.on("example:announcement", handler)` on the matching
-namespace. A namespace room includes **all** its authenticated users; do not
-send private user data to it. The example ping handler is in
-[`example.handler.ts`](./apps/cp-server/src/runtime/socket/handlers/example.handler.ts).
+A namespace room includes **all** its authenticated users; do not send private
+user data to it. Use the recipient's private room for notifications.
 
 ### Notifications and background worker
 
@@ -214,14 +188,25 @@ each delivery with `notification:success` and `{ notificationId, channel }`, or
 mark one read with `notification:read` and `{ notificationID }`. Errors arrive
 on `notification:error`.
 
-The shared BullMQ worker requires `REDIS_URL` and starts with cp-server. Its
-scheduled job checks MongoDB for committed notifications every five seconds;
-this avoids sending notifications from transactions that later roll back. Online
-users receive socket events for enabled in-app or push channels; offline users
-receive email when enabled. Failed attempts are retried; a crash during an email
-send can result in a duplicate email.
+The shared BullMQ worker requires `REDIS_URL` and starts with cp-server. Each
+notification queues an immediate socket delivery job and an email check delayed
+by ten seconds on separate queues instead of polling MongoDB. The email check sends only if the
+notification is still pending and email is enabled. Jobs are not automatically retried and
+can fail if a transaction has not committed. Redis connections remain open while the
+worker runs; jobs wait until a worker is running if the server sleeps.
+Notifications pending from the previous polling implementation are not
+automatically queued.
 Socket rooms are currently process-local, so real-time delivery across multiple
 server instances requires a shared Socket.IO adapter.
+
+Worker events are collected in
+[`worker.events.ts`](./apps/cp-server/src/runtime/worker/worker.events.ts).
+Each registered event has its own queue and is queued by its event name with
+`appWorker.addQueue("deliverNotification", { notificationId })`. Feature event
+handlers live in their respective modules.
+Services import the queue client from `@/runtime/worker/client`; startup registers
+the event handlers with `appWorker.init(events)`. The socket instance similarly
+lives in `@/runtime/socket/socket`, separate from socket-handler registration.
 
 See the [frontend notification guide](./apps/cp-server/src/modules/notifications/README.md)
 for the event contract, preferences, and notification types.

@@ -1,0 +1,19 @@
+export const NOTIFICATION_CREATED = "Notification created";
+export const NOTIFICATIONS_RETRIEVED = "Notifications retrieved";
+export const NOTIFICATION_DELIVERED = "Notification delivered";
+export const NOTIFICATION_READ = "Notification read";
+export const NOTIFICATION_ALREADY_PROCESSED = "Notification already processed";
+export const NOTIFICATION_DELIVERY_ATTEMPTED = "Notification delivery attempted";
+export const NOTIFICATION_EMAIL_DISABLED = "Notification email disabled";
+export const NOTIFICATION_EMAIL_SENT = "Notification email sent";
+
+export const NOTIFICATION_RECIPIENT_NOT_FOUND = "Notification recipient not found";
+export const NOTIFICATION_RECIPIENT_NOT_ADMIN = "Notification recipient is not an admin";
+export const NOTIFICATION_NOT_FOUND = "Notification not found";
+export const NOTIFICATION_EMAIL_UNAVAILABLE = "Notification email unavailable";
+export const NOTIFICATION_RESET_FAILED = "Notification could not be reset";
+export const NOTIFICATION_EMAIL_FAILED = "Notification email failed";
+export const NOTIFICATION_MARK_SENT_FAILED = "Notification could not be marked as sent";
+export const INVALID_NOTIFICATION_REQUEST_SOURCE = "Invalid notification request source";
+export const INVALID_NOTIFICATION_EVENT = "Invalid notification event";
+export const NOTIFICATION_UPDATE_FAILED = "Notification update failed";

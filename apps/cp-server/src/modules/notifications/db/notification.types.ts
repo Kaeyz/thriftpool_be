@@ -12,12 +12,6 @@ export type INotification = {
   status: NotificationStatus;
   createdAt: Date;
   readAt: Date | null;
-  delivery: {
-    phase: "inApp" | "email" | "done";
-    nextAttemptAt: Date;
-    leaseId: string | null;
-    leaseUntil: Date | null;
-  };
 };
 
 export type NotificationDoc = HydratedDocument<INotification>;

@@ -1,40 +1,42 @@
-import { randomUUID } from "node:crypto";
 import { AppError, StatusCodes } from "@packages/core/res-config";
+import { emitNotification } from "../async/notification.emit";
 import type {
   CreateNotification,
   GetNotificationsQuery,
   NotificationNamespace,
   NotificationSocketChannel,
 } from "../common/notification.dto";
+import * as resp from "../common/notification.res";
 import { NotificationUtils } from "../common/notification.utils";
 import { NotificationRepo } from "../db/notification.repo";
-import type { NotificationDoc } from "../db/notification.types";
 import { CreateNotificationSchema } from "../zod/notification.zod";
 import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { adminEmailService, emailService } from "@/lib/helpers/email";
 import { UserService } from "@/modules/users";
-import { socketService } from "@/runtime/socket";
+import { appWorker } from "@/runtime/worker/client";
 
-const RETRY_DELAY = 60_000;
-const LEASE_DURATION = 120_000;
+const EMAIL_FALLBACK_DELAY = 10_000;
 
 export class NotificationService {
   static async createNotification(ctx: Ctx, input: CreateNotification) {
     const data = CreateNotificationSchema.parse(input);
     const { data: user } = await UserService.getUserById(ctx, data.userId);
-    if (!user) throw new AppError(StatusCodes.NOT_FOUND, "Notification recipient not found");
+    if (!user) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_RECIPIENT_NOT_FOUND);
     if (data.namespace === "admin-app" && user.userType !== "admin") {
-      throw new AppError(StatusCodes.BAD_REQUEST, "Notification recipient is not an admin");
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.NOTIFICATION_RECIPIENT_NOT_ADMIN);
     }
 
     const notification = await NotificationRepo.create(ctx, data);
-    return { data: NotificationUtils.sanitize(notification), message: "Notification created" };
+    const job = { notificationId: notification.id };
+    await appWorker.addQueue("checkNotification", job, { delay: EMAIL_FALLBACK_DELAY });
+    await appWorker.addQueue("deliverNotification", job);
+    return { data: NotificationUtils.sanitize(notification), message: resp.NOTIFICATION_CREATED };
   }
 
   static async getUserNotifications(ctx: Ctx, query: GetNotificationsQuery) {
     const data = await NotificationRepo.getAll(ctx, query);
-    return { data, message: "Notifications retrieved" };
+    return { data, message: resp.NOTIFICATIONS_RETRIEVED };
   }
 
   static async markDelivered(
@@ -45,90 +47,41 @@ export class NotificationService {
     channel: NotificationSocketChannel
   ) {
     const notification = await NotificationRepo.markDelivered(ctx, id, userId, namespace, channel);
-    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, "Notification not found");
-    return { data: NotificationUtils.sanitize(notification), message: "Notification delivered" };
+    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_NOT_FOUND);
+    return { data: NotificationUtils.sanitize(notification), message: resp.NOTIFICATION_DELIVERED };
   }
 
   static async markRead(ctx: Ctx, id: string, userId: string, namespace: NotificationNamespace) {
     const notification =
       (await NotificationRepo.markRead(ctx, id, userId, namespace)) ??
       (await NotificationRepo.getOwned(ctx, id, userId, namespace));
-    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, "Notification not found");
-    return { data: NotificationUtils.sanitize(notification), message: "Notification read" };
+    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_NOT_FOUND);
+    return { data: NotificationUtils.sanitize(notification), message: resp.NOTIFICATION_READ };
   }
 
-  static async processPending(ctx: Ctx) {
-    let count = 0;
-    while (count < 50) {
-      const now = new Date();
-      const leaseId = randomUUID();
-      const notification = await NotificationRepo.claimNext(ctx, leaseId, now, new Date(now.getTime() + LEASE_DURATION));
-      if (!notification) break;
-      try {
-        await NotificationService.processNotification(ctx, notification, leaseId);
-      } catch (error) {
-        let released: NotificationDoc | null;
-        try {
-          released = await NotificationRepo.retry(ctx, notification.id, leaseId, new Date(Date.now() + RETRY_DELAY));
-        } catch (retryError) {
-          throw new AggregateError([error, retryError], "Notification delivery and retry scheduling failed");
-        }
-        if (!released) throw new AggregateError([error], "Notification delivery failed and its lease could not be released");
-        throw error;
-      }
-      count++;
-    }
-    return { data: count, message: "Pending notifications processed" };
-  }
-
-  private static async processNotification(ctx: Ctx, notification: NotificationDoc, leaseId: string): Promise<void> {
+  static async deliverNotification(ctx: Ctx, id: string) {
+    const notification = await NotificationRepo.getById(ctx, id);
+    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_NOT_FOUND);
+    if (notification.status !== "pending") return { data: null, message: resp.NOTIFICATION_ALREADY_PROCESSED };
     const { data: user } = await UserService.getUserById(ctx, String(notification.user));
-    if (!user) throw new AppError(StatusCodes.NOT_FOUND, "Notification recipient not found");
+    if (!user) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_RECIPIENT_NOT_FOUND);
 
-    if (!["pending", "sending"].includes(notification.status)) {
-      if (!(await NotificationRepo.finishDelivery(ctx, notification.id, leaseId))) {
-        throw new Error("Notification delivery lease expired");
-      }
-      return;
-    }
+    const deliveryChannels = { inApp: user.notificationPreference.inApp, push: user.notificationPreference.push };
+    await emitNotification(NotificationUtils.sanitize(notification), user.id, deliveryChannels);
+    return { data: null, message: resp.NOTIFICATION_DELIVERY_ATTEMPTED };
+  }
 
-    const namespace = `/${notification.namespace}`;
-    const room = `user:${user.id}`;
-    const online = (await socketService.getIO(namespace).in(room).fetchSockets()).length > 0;
-    if (online) {
-      const deliveryChannels = { inApp: user.notificationPreference.inApp, push: user.notificationPreference.push };
-      if (deliveryChannels.inApp || deliveryChannels.push) {
-        socketService.emitEvent(
-          {
-            namespace,
-            eventName: "notifications",
-            eventEmit: `notifications-${user.id}`,
-            body: { ...NotificationUtils.sanitize(notification), deliveryChannels },
-          },
-          room
-        );
-      }
-      if (
-        !(await NotificationRepo.finishDelivery(ctx, notification.id, leaseId, !deliveryChannels.inApp && !deliveryChannels.push))
-      ) {
-        throw new Error("Notification delivery lease expired");
-      }
-      return;
-    }
-
-    if (!user.notificationPreference.email) {
-      if (!(await NotificationRepo.finishDelivery(ctx, notification.id, leaseId, true))) {
-        throw new Error("Notification delivery lease expired");
-      }
-      return;
-    }
-    const claimed = await NotificationRepo.startEmail(ctx, notification.id, leaseId);
-    if (!claimed) {
-      if (!(await NotificationRepo.finishDelivery(ctx, notification.id, leaseId))) {
-        throw new Error("Notification delivery lease expired");
-      }
-      return;
-    }
+  static async checkNotification(ctx: Ctx, id: string) {
+    const notification = await NotificationRepo.getById(ctx, id);
+    if (!notification) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_NOT_FOUND);
+    const isPending = notification.status === "pending";
+    if (!isPending) return { data: null, message: resp.NOTIFICATION_ALREADY_PROCESSED };
+    const { data: user } = await UserService.getUserById(ctx, String(notification.user), {});
+    if (!user) throw new AppError(StatusCodes.NOT_FOUND, resp.NOTIFICATION_RECIPIENT_NOT_FOUND);
+    if (!user.notificationPreference.email) return { data: null, message: resp.NOTIFICATION_EMAIL_DISABLED };
+    if (!user.email?.address) throw new AppError(StatusCodes.BAD_REQUEST, resp.NOTIFICATION_EMAIL_UNAVAILABLE);
+    const claimedNotification = await NotificationRepo.claimEmail(ctx, id);
+    if (!claimedNotification) return { data: null, message: resp.NOTIFICATION_ALREADY_PROCESSED };
     const email = {
       title: notification.title,
       message: notification.message,
@@ -138,9 +91,13 @@ export class NotificationService {
       notification.namespace === "admin-app"
         ? await adminEmailService.send("notification", user.email.address, email)
         : await emailService.send("notification", user.email.address, email);
-    if (result.status === "failed")
-      throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Notification email failed", result.data);
-    if (!(await NotificationRepo.finishEmail(ctx, notification.id, leaseId)))
-      throw new Error("Notification delivery lease expired");
+    if (result.status === "failed") {
+      const resetNotification = await NotificationRepo.finishEmail(ctx, id, false);
+      if (!resetNotification) throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, resp.NOTIFICATION_RESET_FAILED, result.data);
+      throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, resp.NOTIFICATION_EMAIL_FAILED, result.data);
+    }
+    const sentNotification = await NotificationRepo.finishEmail(ctx, id, true);
+    if (!sentNotification) throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, resp.NOTIFICATION_MARK_SENT_FAILED);
+    return { data: null, message: resp.NOTIFICATION_EMAIL_SENT };
   }
 }

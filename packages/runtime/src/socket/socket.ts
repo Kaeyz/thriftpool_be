@@ -50,6 +50,17 @@ export class Socket {
     return namespace;
   }
 
+  async isRoomConnected(namespace: string, room: string): Promise<boolean> {
+    return (await this.getIO(namespace).in(room).fetchSockets()).length > 0;
+  }
+
+  getUserTarget(namespace: string, userId: string): { namespace: string; room: string } {
+    return {
+      namespace: namespace.startsWith("/") ? namespace : `/${namespace}`,
+      room: `user:${userId}`,
+    };
+  }
+
   createEmitType<Body, Args extends string[] = []>(config: {
     namespace: string;
     eventName: string;
