@@ -35,7 +35,25 @@ describe("User role auto-population", () => {
     it("allows an absent photo but rejects an incomplete one", () => {
       expect(new User({}).validateSync()).toBeUndefined();
       const user = new User({ profilePhoto: { fileId: "file-1", fileName: "photo.png" } });
-      expect(Object.keys(user.validateSync()?.errors ?? {})).toContain("profilePhoto.url");
+      expect(Object.keys(user.validateSync()?.errors ?? {})).toContain("profilePhoto");
+    });
+
+    it("populates the photo using the asset reference projection", async () => {
+      const asset = model("assets");
+      const assetId = new Types.ObjectId();
+      const photo = { provider: "cloudinary", fileName: "photo.png", filePath: "photo", url: "https://example.com/photo.png" };
+      vi.spyOn(User.collection, "findOne").mockResolvedValueOnce({ _id: new Types.ObjectId(), profilePhoto: assetId });
+      const findAsset = vi.spyOn(asset.collection, "find").mockReturnValueOnce({
+        toArray: async () => [{ _id: assetId, ...photo }],
+      } as never);
+
+      const user = await User.findOne({}).select({ profilePhoto: 1 });
+
+      expect(findAsset).toHaveBeenCalledWith(
+        { _id: expect.objectContaining({ $in: [assetId] }) },
+        expect.objectContaining({ projection: { id: 1, provider: 1, fileName: 1, filePath: 1, url: 1 } })
+      );
+      expect(user?.toJSON().profilePhoto).toEqual({ id: assetId.toString(), ...photo });
     });
 
     it("defaults the push preference for existing users", () => {

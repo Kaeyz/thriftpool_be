@@ -1,6 +1,6 @@
-import type { Connection, Types } from "mongoose";
+import { Types, type Connection } from "mongoose";
 import * as z from "zod";
-import { database, inTransaction, mappingId, mediaFile, objectId, timestamps } from "./migration-common";
+import { database, inTransaction, mappingId, mediaFile, migrateMediaAsset, objectId, timestamps } from "./migration-common";
 
 const userSchema = z.object({
   _id: objectId,
@@ -40,8 +40,19 @@ export async function migrateUsers(oldConnection: Connection, newConnection: Con
           throw new Error(`Legacy user ${oldUser._id} does not have a supported bcrypt password hash`);
         }
         const photo = mediaFile(oldUser.profilePhoto);
-        const result = await users.insertOne(
+        targetId = new Types.ObjectId();
+        const profilePhoto = photo
+          ? await migrateMediaAsset(
+              db,
+              session,
+              photo,
+              { entityName: "user", entityId: targetId.toString(), useCase: "profile" },
+              oldUser
+            )
+          : undefined;
+        await users.insertOne(
           {
+            _id: targetId,
             firstName: oldUser.firstName,
             lastName: oldUser.lastName,
             email: { address: email, isVerified: oldUser.email.isVerified },
@@ -49,13 +60,12 @@ export async function migrateUsers(oldConnection: Connection, newConnection: Con
             userType: "user",
             password: oldUser.password,
             notificationPreference: { inApp: true, email: true },
-            ...(photo ? { profilePhoto: photo } : {}),
+            ...(profilePhoto ? { profilePhoto } : {}),
             createdAt: oldUser.createdAt,
             updatedAt: oldUser.updatedAt,
           },
           { session }
         );
-        targetId = result.insertedId;
         created++;
       } else {
         reused++;

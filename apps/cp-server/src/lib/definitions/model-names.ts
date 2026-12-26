@@ -1,3 +1,4 @@
+export const ASSETS = "assets";
 export const BANK_ACCOUNTS = "bank_accounts";
 export const BANK_ACCOUNT_HISTORIES = "bank_account_histories";
 export const COMMUNITIES = "communities";

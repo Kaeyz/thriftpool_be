@@ -14,6 +14,7 @@ import { UserUtils } from "./user.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { CloudinaryService } from "@/lib/file-upload/cloudinary";
 import { emailService } from "@/lib/helpers/email";
+import { AssetService } from "@/modules/assets";
 import type { LoginInput, ResetPasswordInput } from "@/modules/auth/common/auth.dto";
 
 export class UserService {
@@ -114,12 +115,15 @@ export class UserService {
 
   static async removeMyPicture(ctx: Ctx) {
     const user = UserUtils.validateUser(await UserRepo.getById(ctx, ctx.loggedInUser?.id || ""), {});
-    if (user.profilePhoto && !user.profilePhoto.fileId && (user.profilePhoto.url || user.profilePhoto.fileName)) {
+    const photo = user.profilePhoto;
+    if (photo && !photo.filePath) {
       throw new AppError(StatusCodes.BAD_REQUEST, "Profile photo has no storage ID");
     }
-    if (user.profilePhoto?.fileId) await CloudinaryService.deleteImage(user.profilePhoto.fileId);
+    const fileId = photo?.filePath;
+    if (fileId) await CloudinaryService.deleteImage(fileId);
     const updatedUser = await UserRepo.update(ctx, user.id, { profilePhoto: null });
     if (!updatedUser) throw new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND);
+    if (fileId) await AssetService.removeUploadUsage(ctx, fileId, { entityName: "user", entityId: user.id, useCase: "profile" });
     return { data: UserUtils.sanitize(updatedUser), message: resp.PROFILE_PHOTO_REMOVED };
   }
 

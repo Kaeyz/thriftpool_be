@@ -5,6 +5,9 @@ import { migratePool } from "./migrate-pool";
 import { migrateUsers } from "./migrate-users";
 import { mappingId } from "./migration-common";
 
+const cloudinaryResource = vi.hoisted(() => vi.fn());
+vi.mock("cloudinary", () => ({ v2: { api: { resource: cloudinaryResource } } }));
+
 type Doc = Record<string, unknown>;
 type Store = Map<string, Doc[]>;
 
@@ -64,6 +67,24 @@ function fakeConnection(initial: Store) {
           records(options).push({ ...doc, _id: id });
           return { insertedId: id };
         },
+        async findOneAndUpdate(
+          query: Doc,
+          update: { $setOnInsert: Doc; $addToSet: { usages: Doc } },
+          options: { session: typeof session; upsert: true; returnDocument: "after" }
+        ) {
+          const items = records(options);
+          const index = items.findIndex((doc) => matches(doc, query));
+          const existing = items[index];
+          const usage = update.$addToSet.usages;
+          const usages: Doc[] = Array.isArray(existing?.usages) ? existing.usages : [];
+          const doc = {
+            ...(existing ?? { ...update.$setOnInsert, _id: new Types.ObjectId() }),
+            usages: usages.some((item) => matches(item, usage)) ? usages : [...usages, usage],
+          };
+          if (index === -1) items.push(doc);
+          else items[index] = doc;
+          return doc;
+        },
       };
     },
   };
@@ -88,7 +109,16 @@ const user = (id: Types.ObjectId, email: string, password = hash) => ({
   updatedAt: date,
 });
 
-afterEach(() => vi.unstubAllEnvs());
+function stubCloudinary() {
+  vi.stubEnv("CLOUDINARY_CLOUD_NAME", "legacy");
+  vi.stubEnv("CLOUDINARY_API_KEY", "test-key");
+  vi.stubEnv("CLOUDINARY_API_SECRET", "test-secret");
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  cloudinaryResource.mockReset();
+});
 
 describe("standalone migration scripts", () => {
   it("reuses users, migrates new users and safely reruns", async () => {
@@ -118,6 +148,43 @@ describe("standalone migration scripts", () => {
     expect(typeof migrated.password === "string" && compareSync("password", migrated.password)).toBe(true);
   });
 
+  it("imports a profile photo as an asset reference using Cloudinary metadata", async () => {
+    stubCloudinary();
+    const profilePhoto = { publicId: "profiles/photo", url: "https://res.cloudinary.com/legacy/image/upload/photo.jpg" };
+    const meta = {
+      asset_id: "cloudinary-photo",
+      public_id: profilePhoto.publicId,
+      resource_type: "image",
+      secure_url: profilePhoto.url,
+      format: "jpg",
+      bytes: 123,
+      version: 1,
+    };
+    cloudinaryResource.mockResolvedValue(meta);
+    const old = fakeConnection(new Map([["users", [{ ...user(new Types.ObjectId(), "photo@example.com"), profilePhoto }]]]));
+    const target = fakeConnection(new Map());
+
+    await migrateUsers(old.connection, target.connection, source);
+    await migrateUsers(old.connection, target.connection, source);
+
+    const migrated = target.records("users")[0];
+    expect(cloudinaryResource).toHaveBeenCalledExactlyOnceWith(
+      profilePhoto.publicId,
+      expect.objectContaining({ cloud_name: "legacy", resource_type: "image", type: "upload" })
+    );
+    expect(migrated.profilePhoto).toBeInstanceOf(Types.ObjectId);
+    expect(target.records("assets")).toEqual([
+      expect.objectContaining({
+        _id: migrated.profilePhoto,
+        resourceType: "image",
+        fileSize: 123,
+        mimeType: "image/jpeg",
+        meta,
+        usages: [{ entityName: "user", entityId: String(migrated._id), useCase: "profile" }],
+      }),
+    ]);
+  });
+
   it("passes all user writes through the transaction and aborts on invalid data", async () => {
     const old = fakeConnection(
       new Map([
@@ -134,7 +201,36 @@ describe("standalone migration scripts", () => {
     expect(target.session.endSession).toHaveBeenCalledOnce();
   });
 
+  it("aborts user writes when Cloudinary metadata cannot be fetched", async () => {
+    stubCloudinary();
+    cloudinaryResource.mockRejectedValueOnce(new Error("Cloudinary unavailable"));
+    const profilePhoto = { publicId: "profiles/photo", url: "https://res.cloudinary.com/legacy/image/upload/photo.jpg" };
+    const old = fakeConnection(
+      new Map([
+        [
+          "users",
+          [user(new Types.ObjectId(), "a@example.com"), { ...user(new Types.ObjectId(), "b@example.com"), profilePhoto }],
+        ],
+      ])
+    );
+    const target = fakeConnection(new Map());
+
+    await expect(migrateUsers(old.connection, target.connection, source)).rejects.toThrow("Cloudinary unavailable");
+    expect(target.records("users")).toHaveLength(0);
+    expect(target.records("assets")).toHaveLength(0);
+  });
+
   it("imports a pool with partial payments, pending invoices and account history atomically", async () => {
+    stubCloudinary();
+    const photo = { publicId: "proofs/receipt.pdf", url: "https://res.cloudinary.com/legacy/raw/upload/receipt.pdf" };
+    cloudinaryResource.mockResolvedValue({
+      asset_id: "cloudinary-proof",
+      public_id: photo.publicId,
+      resource_type: "raw",
+      secure_url: photo.url,
+      bytes: 456,
+      version: 1,
+    });
     const community = new Types.ObjectId();
     const oldPool = new Types.ObjectId();
     const userA = new Types.ObjectId();
@@ -221,6 +317,7 @@ describe("standalone migration scripts", () => {
               amount: "40",
               currency: "naira",
               status: "approved",
+              photo,
               ...common,
             },
           ],
@@ -278,6 +375,18 @@ describe("standalone migration scripts", () => {
       })
     );
     expect(target.records("transactions")).toHaveLength(1);
+    const transaction = target.records("transactions")[0];
+    expect(transaction.proof).toBeInstanceOf(Types.ObjectId);
+    expect(target.records("assets")).toEqual([
+      expect.objectContaining({
+        _id: transaction.proof,
+        community: community.toString(),
+        resourceType: "raw",
+        fileSize: 456,
+        mimeType: "application/pdf",
+        usages: [{ entityName: "transaction", entityId: String(transaction._id), useCase: "proof" }],
+      }),
+    ]);
     expect(target.records("invoices")).toContainEqual(
       expect.objectContaining({ _id: target.records("transactions")[0].invoice })
     );

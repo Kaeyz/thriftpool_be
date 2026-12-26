@@ -213,7 +213,13 @@ describe("TransactionService", () => {
       invoice: "invoice-1",
       amount: 30,
       status: "pending_approval",
-      proof: { fileId: "proof-1", fileName: "receipt.pdf", url: "https://example.com/receipt.pdf" },
+      proof: {
+        id: "asset-id",
+        provider: "cloudinary",
+        filePath: "proof-1",
+        fileName: "receipt.pdf",
+        url: "https://example.com/receipt.pdf",
+      },
     };
     const completed = { ...transaction, status: "completed", completedAt: new Date() };
     mocks.getById.mockResolvedValue(transaction);
@@ -253,7 +259,13 @@ describe("TransactionService", () => {
       invoice: "invoice-1",
       amount: 30,
       status: "pending_approval",
-      proof: { fileId: "proof-1", fileName: "receipt.pdf", url: "https://example.com/receipt.pdf" },
+      proof: {
+        id: "asset-id",
+        provider: "cloudinary",
+        filePath: "proof-1",
+        fileName: "receipt.pdf",
+        url: "https://example.com/receipt.pdf",
+      },
     };
     mocks.getById.mockResolvedValue(transaction);
     mocks.getPoolInvoice.mockResolvedValue({ data: invoice });

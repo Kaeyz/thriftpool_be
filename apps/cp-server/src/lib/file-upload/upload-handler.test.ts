@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IMediaUpload } from "./types";
 import { handleUpload } from "./upload-handler";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { AssetService } from "@/modules/assets";
 
 const mocks = vi.hoisted(() => ({
   validateEntityName: vi.fn(),
@@ -24,11 +25,18 @@ vi.mock("./upload-config", () => ({
         },
       ],
     },
+    transaction: {
+      useCases: [{ useCaseName: "proof", validate: mocks.validate, resolve: mocks.resolve }],
+    },
   },
 }));
 vi.mock("./cloudinary", () => ({ CloudinaryService: { upload: mocks.upload } }));
+vi.mock("@/modules/assets", () => ({ AssetService: { recordUpload: vi.fn() } }));
 
 const ctx: Ctx = { requestSource: "web-app" };
+const assetId = "507f1f77bcf86cd799439011";
+const media = { fileId: "id", fileName: "name", url: "https://example.com/file" };
+const meta = { asset_id: "asset", public_id: media.fileId, secure_url: media.url, resource_type: "image", bytes: 10, version: 1 };
 const input: IMediaUpload = {
   file: { mimetype: "image/png", size: 10 } as Express.Multer.File,
   name: "profile",
@@ -37,12 +45,16 @@ const input: IMediaUpload = {
   useCase: "profile",
 };
 
-describe("handleUpload errors", () => {
+describe("handleUpload", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.validateEntityName.mockReturnValue(true);
     mocks.validate.mockResolvedValue({ status: true, message: "Valid" });
-    mocks.upload.mockResolvedValue({ status: "success", data: { fileId: "id", fileName: "name", url: "url" } });
+    mocks.upload.mockResolvedValue({
+      status: "success",
+      data: { ...media, bytes: meta.bytes, resourceType: "image", metaData: meta },
+    });
+    vi.mocked(AssetService.recordUpload).mockResolvedValue({ data: { id: assetId } as never, message: "Recorded" });
     mocks.resolve.mockResolvedValue({ id: "user-id" });
   });
 
@@ -79,10 +91,54 @@ describe("handleUpload errors", () => {
     await expect(handleUpload(ctx, input)).rejects.toMatchObject(new AppError(StatusCodes.UNAUTHORIZED, "Not authorized"));
   });
 
-  it("returns resolved data and does not hide unexpected errors", async () => {
+  it("records the upload before passing the stored asset reference to its resolver", async () => {
     await expect(handleUpload(ctx, input)).resolves.toEqual({ data: { id: "user-id" } });
+    expect(mocks.validate).toHaveBeenCalledWith(ctx, "user-id", input.file);
+    expect(mocks.resolve).toHaveBeenCalledWith(ctx, "user-id", assetId);
+    expect(AssetService.recordUpload).toHaveBeenCalledBefore(mocks.resolve);
+    expect(AssetService.recordUpload).toHaveBeenCalledWith(ctx, {
+      category: "community",
+      community: undefined,
+      provider: "cloudinary",
+      resourceType: "image",
+      filePath: media.fileId,
+      fileName: media.fileName,
+      url: media.url,
+      fileSize: meta.bytes,
+      mimeType: "image/png",
+      meta,
+      usages: [{ entityName: "user", entityId: "user-id", useCase: "profile" }],
+    });
+  });
+
+  it("records a web-app transaction proof as a community asset", async () => {
+    const proofCtx = { ...ctx, community: { id: "community-id" } } as Ctx;
+    await handleUpload(proofCtx, {
+      ...input,
+      entityName: "transaction",
+      entityId: "transaction-id",
+      useCase: "proof",
+    });
+    expect(AssetService.recordUpload).toHaveBeenCalledWith(
+      proofCtx,
+      expect.objectContaining({
+        category: "community",
+        community: "community-id",
+        usages: [{ entityName: "transaction", entityId: "transaction-id", useCase: "proof" }],
+      })
+    );
+  });
+
+  it("uses the context community for profile uploads when present", async () => {
+    const uploadCtx = { ...ctx, community: { id: "community-id" } } as Ctx;
+    await handleUpload(uploadCtx, input);
+    expect(AssetService.recordUpload).toHaveBeenCalledWith(uploadCtx, expect.objectContaining({ community: "community-id" }));
+  });
+
+  it("does not call the resolver if asset registration fails", async () => {
     const error = new Error("Database unavailable");
-    mocks.resolve.mockRejectedValueOnce(error);
+    vi.mocked(AssetService.recordUpload).mockRejectedValueOnce(error);
     await expect(handleUpload(ctx, input)).rejects.toBe(error);
+    expect(mocks.resolve).not.toHaveBeenCalled();
   });
 });

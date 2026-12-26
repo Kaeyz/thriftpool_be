@@ -1,5 +1,4 @@
 import type { CurrencyCode } from "@packages/core/enums";
-import type { MediaFile } from "@packages/core/types";
 import type { Document } from "mongoose";
 import type { z } from "zod";
 import type { TransactionStatus } from "../../common/transaction.dto";
@@ -14,7 +13,7 @@ export type ITransaction = {
   amount: number;
   currencyCode: CurrencyCode;
   status: TransactionStatus;
-  proof?: MediaFile;
+  proof?: string;
   reference?: string;
   rejectionReason?: string;
   completedAt?: Date;

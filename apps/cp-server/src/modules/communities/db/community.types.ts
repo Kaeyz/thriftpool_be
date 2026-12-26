@@ -1,4 +1,3 @@
-import type { MediaFile } from "@packages/core/types";
 import type { Document } from "mongoose";
 import type { z } from "zod";
 import type { CommunityPlanType, CommunityVisibility } from "../common/community.dto";
@@ -9,7 +8,7 @@ export type ICommunity = {
   name: string;
   description: string;
   key: string;
-  logo: MediaFile;
+  logo?: string;
   isSuspended: boolean;
   visibility: CommunityVisibility;
   planType: CommunityPlanType;

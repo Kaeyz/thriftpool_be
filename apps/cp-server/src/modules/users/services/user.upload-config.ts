@@ -36,8 +36,8 @@ export const userUploadConfig: EntityConfig<string, string, ISUser> = {
 
         return response;
       },
-      resolve: async (ctx, entityId, mediaFile): Promise<ISUser> => {
-        const user = await UserRepo.update(ctx, entityId, { profilePhoto: mediaFile });
+      resolve: async (ctx, entityId, assetId): Promise<ISUser> => {
+        const user = await UserRepo.update(ctx, entityId, { profilePhoto: assetId });
         return UserUtils.sanitize(user!);
       },
     },

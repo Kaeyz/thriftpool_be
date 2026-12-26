@@ -1,10 +1,10 @@
 import { addVirtualId, isPathSelected, parseSelectFromSchema } from "@packages/core/database";
-import { mediaFileField } from "@packages/core/db-fields";
 import type { Model, Query } from "mongoose";
 import { Schema, models, model } from "mongoose";
 import { CommunityPlanTypeSchema } from "../zod/community.zod";
 import type { ICommunity } from "./community.types";
-import { COMMUNITIES, SUBSCRIPTIONS } from "@/lib/definitions";
+import { ASSETS, COMMUNITIES, SUBSCRIPTIONS } from "@/lib/definitions";
+import { AssetReferenceSchema } from "@/modules/assets";
 import { IPSubscriptionSchema } from "@/modules/subscriptions/common/subscription.zod";
 
 const CommunitySchema: Schema = new Schema(
@@ -12,7 +12,7 @@ const CommunitySchema: Schema = new Schema(
     name: String,
     description: String,
     key: String,
-    logo: mediaFileField,
+    logo: { type: Schema.Types.ObjectId, ref: ASSETS },
     isSuspended: { type: Boolean, default: false },
     visibility: { type: String, enum: ["private", "public"] },
     planType: { type: String, enum: CommunityPlanTypeSchema.options, default: "free" },
@@ -34,7 +34,7 @@ CommunitySchema.virtual("activeSubscription", {
     community.planType === "paid" ? { status: "active" } : { status: "active", _id: { $exists: false } },
 });
 
-const autoPopulate = function (this: Query<unknown, unknown>, next: () => void) {
+const populateSubscription = function (this: Query<unknown, unknown>, next: () => void) {
   if (isPathSelected(this.projection(), "activeSubscription")) {
     this.populate({
       path: "activeSubscription",
@@ -44,7 +44,15 @@ const autoPopulate = function (this: Query<unknown, unknown>, next: () => void) 
   next();
 };
 
-CommunitySchema.pre("findOne", autoPopulate).pre("find", autoPopulate);
+const populateLogo = function (this: Query<unknown, unknown>, next: () => void) {
+  if (isPathSelected(this.projection(), "logo")) {
+    this.populate({ path: "logo", select: parseSelectFromSchema(AssetReferenceSchema) });
+  }
+  next();
+};
+
+CommunitySchema.pre("findOne", populateSubscription).pre("find", populateSubscription);
+CommunitySchema.pre("findOne", populateLogo).pre("find", populateLogo).pre("findOneAndUpdate", populateLogo);
 
 CommunitySchema.index({ name: "text", key: "text", description: "text" });
 

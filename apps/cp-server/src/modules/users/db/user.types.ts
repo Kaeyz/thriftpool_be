@@ -1,4 +1,4 @@
-import type { Email, PhoneNumber, MediaFile, Token } from "@packages/core/types";
+import type { Email, PhoneNumber, Token } from "@packages/core/types";
 import type { Document } from "mongoose";
 import type { z } from "zod";
 import type { UserType } from "../common/user.dto";
@@ -9,7 +9,7 @@ export type IUser = {
   lastName?: string;
   email: Email;
   phoneNumber: PhoneNumber;
-  profilePhoto: MediaFile | null;
+  profilePhoto?: string | null;
   isSuspended: boolean;
   userType: UserType;
   roles: string[];

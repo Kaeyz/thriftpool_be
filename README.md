@@ -88,6 +88,48 @@ New pool invoices and transactions receive immutable, unique `ref` values prefix
 `PNV-` and `TXN-`, respectively. A transaction's existing `reference` remains a
 separate, user-supplied payment reference.
 
+### Asset registry
+
+The community server records new Cloudinary uploads in its internal asset
+registry. Uploads are categorized as `admin` or `community` based on the
+request source. An upload is linked to a community only when the request
+context contains one. Each record stores the entity, ID, and use case that
+reference the file. The upload provider maps its resource type to the asset's
+top-level `resourceType`; provider-specific metadata is stored separately.
+
+The existing upload endpoint registers the asset before updating the entity.
+Profile photos, community logos, and transaction proofs store the asset's
+ObjectId. Reads populate it as `{ id, provider, fileName, filePath, url }`.
+Older embedded media fields are not supported or backfilled. The handler
+does not open a transaction; without one supplied by the caller, an entity
+update failure does not roll back asset registration. The registry has no HTTP routes, and deleting an
+unused asset record through the internal service does not delete the Cloudinary
+file.
+
+### Shared Redis cache
+
+`@packages/runtime/cache` accepts an existing `ioredis` client. The caller owns
+the connection lifecycle; the helper does not open or close it. The required
+`serverPrefix` is prepended to every key so apps or environments sharing Redis can
+keep their cache entries separate.
+
+- `get(key)` reads from Redis only. A missing or expired key returns `undefined`;
+  the caller decides whether to fetch fresh data.
+- `set(key, value, ttlSeconds?)` stores a JSON value. Redis expires it after
+  60 seconds by default. Pass a positive integer in seconds to override the
+  TTL for that write.
+- `delete(key)` invalidates an entry before it expires and returns `true` if a
+  key was removed.
+
+```ts
+import { RedisCache } from "@packages/runtime/cache";
+
+const cache = new RedisCache(redisConnection, { serverPrefix: "cp-server:staging:" });
+await cache.set("settings", settings);
+await cache.set("feature-flags", featureFlags, 300);
+const cachedSettings = await cache.get("settings");
+```
+
 ### Shared Socket.IO service
 
 `@packages/runtime/socket` provides an instance-based Socket.IO service. Apps own
@@ -229,6 +271,12 @@ The script reuses destination users with matching email addresses, without
 changing them. New users retain supported bcrypt passwords and verification
 status; inactive users become suspended. Unsupported passwords and malformed
 records stop the import. Tokens and PINs are not copied.
+
+If the legacy records include uploaded media, set `CLOUDINARY_CLOUD_NAME`,
+`CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for the account that owns the
+files. The import reads their metadata from Cloudinary and saves asset
+references; it does not re-upload files. Failed metadata lookups or unsupported
+formats abort the import rather than saving incomplete references.
 
 For each pool, set `POOL_ID` to the old pool ID, `COMMUNITY_ID` to the new
 community ID, `PAYMENT_MODE` to `direct_payment` or `via_pool_account`,

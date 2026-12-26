@@ -1,7 +1,7 @@
 import { FieldSchemas } from "@packages/core/field-schema";
 import { CurrencyCodeSchema, LimitInputSchema, PageInputSchema, SortDirectionSchema } from "@packages/core/zod-schemas";
 import * as z from "zod";
-import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
+import { AssetReferenceSchema } from "@/modules/assets/zod/asset.zod";
 
 export const TransactionStatusSchema = z.enum([
   "pending",
@@ -23,7 +23,7 @@ export const TransactionSchema = z.object({
   amount: z.number(),
   currencyCode: CurrencyCodeSchema,
   status: TransactionStatusSchema,
-  proof: MediaFileSchema.optional(),
+  proof: AssetReferenceSchema.nullish(),
   reference: z.string().optional(),
   rejectionReason: z.string().optional(),
   completedAt: z.iso.datetime().optional(),
@@ -41,7 +41,7 @@ export const TransactionInputSchema = z.object({
   amount: FieldSchemas.numberSchema("amount"),
   currencyCode: CurrencyCodeSchema,
   status: TransactionStatusSchema.optional(),
-  proof: MediaFileSchema.optional(),
+  proof: FieldSchemas.dbIdSchema("proof").optional(),
   reference: z.string().optional(),
   rejectionReason: z.string().optional(),
   completedAt: z.coerce.date().optional(),

@@ -1,6 +1,5 @@
 import { AccountType } from "@packages/core/enums";
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { MediaFile } from "@packages/core/types";
 import { transformIds } from "@packages/core/validation";
 import type {
   GetTransactionsQuery,
@@ -170,7 +169,7 @@ export class TransactionService {
     return { status: true, message: "Valid transaction proof upload" };
   }
 
-  static async submitTransactionProof(ctx: Ctx, transactionId: string, proof: MediaFile) {
+  static async submitTransactionProof(ctx: Ctx, transactionId: string, proof: string) {
     const validation = await TransactionService.validateProofUpload(ctx, transactionId);
     if (!validation.status) throw new AppError(StatusCodes.BAD_REQUEST, validation.message);
 

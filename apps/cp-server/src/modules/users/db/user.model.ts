@@ -1,10 +1,11 @@
 import { addVirtualId, isPathSelected, parseSelectFromSchema, transform } from "@packages/core/database";
-import { emailField, mediaFileField, phoneNumberField, tokenField } from "@packages/core/db-fields";
+import { emailField, phoneNumberField, tokenField } from "@packages/core/db-fields";
 import type { Model, Query } from "mongoose";
 import { Schema, models, model } from "mongoose";
 import { UserTypeSchema } from "../zod/user.zod";
 import type { IUser } from "./user.types";
-import { ROLES } from "@/lib/definitions";
+import { ASSETS, ROLES } from "@/lib/definitions";
+import { AssetReferenceSchema } from "@/modules/assets";
 import { IPRoleSchema } from "@/modules/roles/common/role.zod";
 
 const UserSchema: Schema = new Schema(
@@ -15,7 +16,7 @@ const UserSchema: Schema = new Schema(
     email: emailField,
     roles: [{ type: Schema.Types.ObjectId, ref: ROLES }],
     phoneNumber: phoneNumberField,
-    profilePhoto: mediaFileField,
+    profilePhoto: { type: Schema.Types.ObjectId, ref: ASSETS },
     isSuspended: { type: Boolean, default: false },
     userType: { type: String, enum: UserTypeSchema.options },
     password: String,
@@ -50,6 +51,9 @@ UserSchema.index({ "email.address": 1 });
 UserSchema.index({ "phone.number": 1 });
 
 const autoPopulate = function (this: Query<unknown, unknown>, next: () => void) {
+  if (isPathSelected(this.projection(), "profilePhoto")) {
+    this.populate({ path: "profilePhoto", select: parseSelectFromSchema(AssetReferenceSchema) });
+  }
   if (isPathSelected(this.projection(), "roles")) {
     this.populate([{ transform, path: "roles", select: parseSelectFromSchema(IPRoleSchema) }]);
   }

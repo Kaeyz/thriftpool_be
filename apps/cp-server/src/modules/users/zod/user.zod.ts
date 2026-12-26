@@ -8,7 +8,7 @@ import {
   SortDirectionSchema,
 } from "@packages/core/zod-schemas";
 import * as z from "zod";
-import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
+import { AssetReferenceSchema } from "@/modules/assets/zod/asset.zod";
 import { IPRoleSchema } from "@/modules/roles/common/role.zod";
 
 export const UserTypeSchema = z.enum(["user", "admin"]);
@@ -24,7 +24,7 @@ export const UserSchema = z.object({
   lastName: z.string().optional(),
   email: EmailSchema,
   phoneNumber: PhoneNumberSchema,
-  profilePhoto: MediaFileSchema.nullish(),
+  profilePhoto: AssetReferenceSchema.nullish(),
   isSuspended: z.boolean(),
   userType: UserTypeSchema,
   roles: z.array(IPRoleSchema),

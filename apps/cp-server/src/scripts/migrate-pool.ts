@@ -12,6 +12,7 @@ import {
   inTransaction,
   mappingId,
   mediaFile,
+  migrateMediaAsset,
   objectId,
   parseId,
   requiredEnv,
@@ -386,7 +387,17 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
         const transactionIds: Types.ObjectId[] = [];
         for (const payment of matching) {
           const transactionId = new Types.ObjectId();
-          const proof = mediaFile(payment.photo);
+          const photo = mediaFile(payment.photo);
+          const proof = photo
+            ? await migrateMediaAsset(
+                db,
+                session,
+                photo,
+                { entityName: "transaction", entityId: transactionId.toString(), useCase: "proof" },
+                payment,
+                communityId.toString()
+              )
+            : undefined;
           const completedAt = payment.status === "approved" ? payment.updatedAt : undefined;
           if (completedAt) transactionIds.push(transactionId);
           await db.collection("transactions").insertOne(

@@ -12,7 +12,7 @@ describe("community active subscription virtual", () => {
     it("allows an absent logo but rejects an incomplete one", () => {
       expect(new Community({}).validateSync()).toBeUndefined();
       const community = new Community({ logo: { fileName: "logo.png", url: "https://example.com/logo.png" } });
-      expect(Object.keys(community.validateSync()?.errors ?? {})).toContain("logo.fileId");
+      expect(Object.keys(community.validateSync()?.errors ?? {})).toContain("logo");
     });
   });
 
@@ -26,6 +26,6 @@ describe("community active subscription virtual", () => {
     const query = Community.findOne({}, parseSelectFromSchema(IPCommunitySchema));
     await query.exec();
 
-    expect(query.getPopulatedPaths()).toEqual(["activeSubscription"]);
+    expect(query.getPopulatedPaths()).toEqual(["activeSubscription", "logo"]);
   });
 });

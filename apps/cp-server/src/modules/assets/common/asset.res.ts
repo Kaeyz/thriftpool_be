@@ -1,0 +1,15 @@
+export const ASSET_CREATED = "Asset created";
+export const ASSET_UPDATED = "Asset updated";
+export const ASSETS_RETRIEVED = "Assets retrieved";
+export const ASSET_DELETED = "Asset deleted";
+export const ASSET_NOT_FOUND = "Asset not found";
+export const ASSET_IN_USE = "Asset is in use";
+export const ASSET_NOT_UPDATED = "Unable to update asset";
+export const ASSET_NOT_DELETED = "Unable to delete asset";
+export const ASSET_USAGE_ADDED = "Asset usage added";
+export const ASSET_USAGE_UPDATED = "Asset usage updated";
+export const ASSET_USAGE_REMOVED = "Asset usage removed";
+export const ASSET_USAGE_NOT_FOUND = "Asset usage not found";
+export const ASSET_USAGE_EXISTS = "Asset usage already exists";
+export const ASSET_UPLOAD_RECORDED = "Asset upload recorded";
+export const ASSET_NOT_RECORDED = "Unable to record asset upload";

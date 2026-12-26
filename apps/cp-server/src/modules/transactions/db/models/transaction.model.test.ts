@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { Types } from "mongoose";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Transaction } from "./transaction.model";
 
 const transaction = {
@@ -7,21 +8,26 @@ const transaction = {
   amount: 10,
   currencyCode: "NGN",
 };
-const proof = { fileId: "file-1", fileName: "proof.png", url: "https://example.com/proof.png" };
+const assetId = new Types.ObjectId();
 
 describe("transaction proof", () => {
-  it("accepts a complete proof without adding a subdocument id", () => {
-    const document = new Transaction({ ...transaction, proof });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("stores the proof as a single ObjectId", () => {
+    const document = new Transaction({ ...transaction, proof: assetId.toString() });
     expect(document.validateSync()).toBeUndefined();
-    expect(document.toObject().proof).toEqual(proof);
+    expect(document.toObject().proof).toEqual(assetId);
   });
 
   it("allows a transaction without proof", () => {
     expect(new Transaction(transaction).validateSync()).toBeUndefined();
   });
 
-  it.each(["fileId", "fileName", "url"] as const)("requires %s when proof is present", (field) => {
-    const document = new Transaction({ ...transaction, proof: { ...proof, [field]: undefined } });
-    expect(Object.keys(document.validateSync()?.errors ?? {})).toContain(`proof.${field}`);
+  it("populates the proof when selected", async () => {
+    vi.spyOn(Transaction.collection, "findOne").mockResolvedValueOnce(null);
+    const query = Transaction.findOne({}).select({ proof: 1 });
+    await query;
+
+    expect(query.getPopulatedPaths()).toEqual(["proof"]);
   });
 });

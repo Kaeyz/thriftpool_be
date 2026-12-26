@@ -1,7 +1,6 @@
-import { Schema } from "mongoose";
 import type { SchemaTypeOptions } from "mongoose";
 import { CurrencyCode } from "./enums";
-import type { Address, Amount, Email, EncryptionKey, MediaFile, PhoneNumber, Token } from "./types";
+import type { Address, Amount, Email, EncryptionKey, PhoneNumber, Token } from "./types";
 
 export type FieldDefinition<T> = {
   [K in keyof T]: SchemaTypeOptions<T[K]>;
@@ -19,15 +18,6 @@ export const emailField: FieldDefinition<Email> = {
   address: { type: String, lowercase: true },
   isVerified: { type: Boolean },
 };
-
-export const mediaFileField = new Schema<MediaFile>(
-  {
-    fileId: { type: String, required: true },
-    fileName: { type: String, required: true },
-    url: { type: String, required: true },
-  },
-  { _id: false }
-);
 
 export const encryptionKeyField: FieldDefinition<EncryptionKey> = {
   authTag: { type: String },

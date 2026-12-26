@@ -7,7 +7,8 @@
     "./http": "./src/http/index.ts",
     "./event-bus": "./src/event-bus/index.ts",
     "./socket": "./src/socket/index.ts",
-    "./worker": "./src/worker/index.ts"
+    "./worker": "./src/worker/index.ts",
+    "./cache": "./src/cache/index.ts"
   },
   "scripts": {
     "build": "tsc -b"

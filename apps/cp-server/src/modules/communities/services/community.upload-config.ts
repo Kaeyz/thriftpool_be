@@ -42,8 +42,8 @@ export const communityUploadConfig: EntityConfig<string, string, ISCommunity> = 
 
         return response;
       },
-      resolve: async (ctx, entityId, mediaFile): Promise<ISCommunity> => {
-        const community = await CommunityRepo.update(ctx, entityId, { logo: mediaFile });
+      resolve: async (ctx, entityId, assetId): Promise<ISCommunity> => {
+        const community = await CommunityRepo.update(ctx, entityId, { logo: assetId });
         return CommunityUtils.sanitize(community!);
       },
     },

@@ -1,4 +1,3 @@
-import type { MediaFile } from "@packages/core/types";
 import type { Ctx } from "../ctx/ctx.types";
 
 export type MimeType = "image/jpeg" | "image/png" | "application/pdf";
@@ -16,13 +15,13 @@ export interface EntityDto<T> {
   useCaseName: string;
 }
 
-export type UseCaseValidate = (ctx: Ctx, entityId: string) => Promise<{ status: boolean; message: string }>;
+export type UseCaseValidate = (ctx: Ctx, entityId: string, file: MulterFile) => Promise<{ status: boolean; message: string }>;
 
 export interface UseCaseConfig<UseCaseName extends string, EntityDtoType> {
   useCaseName: UseCaseName;
   config?: UploadValidationRules;
   validate?: UseCaseValidate;
-  resolve: (ctx: Ctx, entityId: string, data: MediaFile) => Promise<EntityDtoType>;
+  resolve: (ctx: Ctx, entityId: string, assetId: string) => Promise<EntityDtoType>;
 }
 
 export interface EntityConfig<EntityNameType extends string, UseCaseName extends string, EntityDtoType extends object> {

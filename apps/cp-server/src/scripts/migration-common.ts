@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
+import { extname } from "node:path";
 import mongoose, { Types, type ClientSession, type Connection } from "mongoose";
 import * as z from "zod";
+import { ASSETS } from "../lib/definitions";
+import { fetchCloudinaryResource } from "../lib/file-upload/cloudinary/cloudinary-resource";
+import type { AssetUsage } from "../modules/assets";
+import { CreateAssetInputSchema } from "../modules/assets/zod/asset.zod";
 
 export const objectId = z.instanceof(Types.ObjectId);
 export const timestamps = { createdAt: z.date(), updatedAt: z.date() };
@@ -37,6 +42,58 @@ export function mediaFile(photo?: {
   const fileName = decodeURIComponent(url.pathname.split("/").pop() || "");
   if (!fileName || !["http:", "https:"].includes(url.protocol)) throw new Error("Invalid legacy media URL");
   return { fileId: photo.publicId, fileName, url: photo.url };
+}
+
+const mediaMimeTypes: Readonly<Record<string, string>> = {
+  avif: "image/avif",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  pdf: "application/pdf",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+export async function migrateMediaAsset(
+  db: ReturnType<typeof database>,
+  session: ClientSession,
+  media: NonNullable<ReturnType<typeof mediaFile>>,
+  usage: AssetUsage,
+  dates: { createdAt: Date; updatedAt: Date },
+  community?: string
+): Promise<Types.ObjectId> {
+  const path = new URL(media.url).pathname;
+  const resourceType = path.includes("/raw/upload/") ? "raw" : path.includes("/video/upload/") ? "video" : "image";
+  const meta = await fetchCloudinaryResource(media.fileId, resourceType, {
+    cloud_name: requiredEnv("CLOUDINARY_CLOUD_NAME"),
+    api_key: requiredEnv("CLOUDINARY_API_KEY"),
+    api_secret: requiredEnv("CLOUDINARY_API_SECRET"),
+  });
+  const format = (meta.format ?? extname(media.fileName).slice(1)).toLowerCase();
+  const mimeType = Object.hasOwn(mediaMimeTypes, format) ? mediaMimeTypes[format] : undefined;
+  if (!mimeType) throw new Error(`Unsupported legacy media format: ${format}`);
+
+  const asset = CreateAssetInputSchema.parse({
+    category: "community",
+    community,
+    provider: "cloudinary",
+    resourceType,
+    filePath: meta.public_id,
+    fileName: media.fileName,
+    url: meta.secure_url,
+    fileSize: meta.bytes,
+    mimeType,
+    meta,
+  });
+  const result = await db
+    .collection(ASSETS)
+    .findOneAndUpdate(
+      { provider: asset.provider, filePath: asset.filePath, resourceType: asset.resourceType },
+      { $setOnInsert: { ...asset, createdAt: dates.createdAt, updatedAt: dates.updatedAt }, $addToSet: { usages: usage } },
+      { upsert: true, returnDocument: "after", session }
+    );
+  if (!result) throw new Error("Unable to save legacy media asset");
+  return result._id;
 }
 
 export function sourceKey(uri: string, dbName: string): string {

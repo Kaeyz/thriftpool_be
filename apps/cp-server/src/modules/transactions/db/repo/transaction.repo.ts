@@ -7,16 +7,19 @@ import { IPTransactionSchema } from "../../zod/transaction.zod";
 import { Transaction } from "../models/transaction.model";
 import type { ITransactionInput, TransactionDoc } from "../types/transaction.types";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { AssetReferenceSchema } from "@/modules/assets";
 
 export class TransactionRepo {
   static async create(ctx: Ctx, data: ITransactionInput): Promise<TransactionDoc> {
-    return new Transaction({ ...data, ref: generateUniqueRef("TXN") }).save({
+    const transaction = await new Transaction({ ...data, ref: generateUniqueRef("TXN") }).save({
       session: ctx?.session,
-    }) as unknown as TransactionDoc;
+    });
+    if (data.proof) await transaction.populate({ path: "proof", select: parseSelectFromSchema(AssetReferenceSchema) });
+    return transaction as unknown as TransactionDoc;
   }
 
   static getById(ctx: Ctx, id: string): Promise<TransactionDoc | null> {
-    return Transaction.findById(id, {}, { session: ctx?.session });
+    return Transaction.findById<TransactionDoc>(id, {}, { session: ctx?.session });
   }
 
   static async getAll(ctx: Ctx, query: GetTransactionsQuery) {
@@ -59,7 +62,7 @@ export class TransactionRepo {
     status: TransactionStatus,
     data: ITransactionInput
   ): Promise<TransactionDoc | null> {
-    return Transaction.findOneAndUpdate(
+    return Transaction.findOneAndUpdate<TransactionDoc>(
       { _id: id, status },
       { $set: data },
       { new: true, runValidators: true, session: ctx?.session }
@@ -67,10 +70,10 @@ export class TransactionRepo {
   }
 
   static update(ctx: Ctx, id: string, data: ITransactionInput): Promise<TransactionDoc | null> {
-    return Transaction.findByIdAndUpdate(id, data, { new: true, runValidators: true, session: ctx?.session });
+    return Transaction.findByIdAndUpdate<TransactionDoc>(id, data, { new: true, runValidators: true, session: ctx?.session });
   }
 
   static delete(ctx: Ctx, id: string): Promise<TransactionDoc | null> {
-    return Transaction.findByIdAndDelete(id, { session: ctx?.session });
+    return Transaction.findByIdAndDelete<TransactionDoc>(id, { session: ctx?.session });
   }
 }

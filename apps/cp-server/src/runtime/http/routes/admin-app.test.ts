@@ -9,6 +9,7 @@ import { adminAppSchemas, webAppSchemas } from "@/api-docs/config/schemas";
 import { resolveReqSrc } from "@/config/system-data";
 import { CloudinaryService } from "@/lib/file-upload/cloudinary";
 import { generalAdminPermissionCodes } from "@/lib/permissions/admin-portal/general";
+import { AssetService } from "@/modules/assets";
 import { AdminAppAuthSchemas } from "@/modules/auth/api/auth.admin-schema";
 import { AuthService } from "@/modules/auth/services/auth.service";
 import { CommunityMemberService } from "@/modules/community-members";
@@ -252,11 +253,30 @@ describe("admin app routing", () => {
       return user as never;
     });
     const getUser = vi.spyOn(UserRepo, "getById").mockResolvedValue({ isSuspended: false } as never);
-    vi.spyOn(UserRepo, "update").mockResolvedValue({} as never);
+    const updateUser = vi.spyOn(UserRepo, "update").mockResolvedValue({} as never);
     vi.spyOn(UserUtils, "sanitize").mockReturnValue({} as never);
+    const assetId = "507f1f77bcf86cd799439011";
+    const recordUpload = vi.spyOn(AssetService, "recordUpload").mockResolvedValue({
+      data: { id: assetId } as never,
+      message: "Recorded",
+    });
     const upload = vi.spyOn(CloudinaryService, "upload").mockResolvedValue({
       status: "success",
-      data: { fileId: "id", fileName: "profile.png", url: "https://example.com/profile.png" },
+      data: {
+        fileId: "id",
+        fileName: "profile.png",
+        url: "https://example.com/profile.png",
+        bytes: 5,
+        resourceType: "image",
+        metaData: {
+          asset_id: "asset-id",
+          public_id: "id",
+          secure_url: "https://example.com/profile.png",
+          resource_type: "image",
+          bytes: 5,
+          version: 1,
+        },
+      },
     });
     const post = (entityId: string, root = "admin-app") => {
       const body = new FormData();
@@ -274,8 +294,22 @@ describe("admin app routing", () => {
     expect(upload).not.toHaveBeenCalled();
     expect((await post("own-id")).status).toBe(200);
     expect(upload).toHaveBeenCalledOnce();
+    expect(recordUpload).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({
+        category: "admin",
+        usages: [{ entityName: "user", entityId: "own-id", useCase: "profile" }],
+      })
+    );
+    expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), "own-id", {
+      profilePhoto: assetId,
+    });
     expect((await post("other-id", "web-app")).status).toBe(403);
     expect((await post("own-id", "web-app")).status).toBe(200);
+    expect(recordUpload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requestSource: "web-app" }),
+      expect.objectContaining({ category: "community" })
+    );
     getUser.mockResolvedValueOnce(null);
     expect((await post("own-id")).status).toBe(400);
     expect(upload).toHaveBeenCalledTimes(2);

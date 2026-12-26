@@ -1,7 +1,7 @@
 import { FieldSchemas } from "@packages/core/field-schema";
 import { PageInputSchema, LimitInputSchema, SortDirectionSchema } from "@packages/core/zod-schemas";
 import * as z from "zod";
-import { MediaFileSchema } from "@/lib/file-upload/file-zod-schemas";
+import { AssetReferenceSchema } from "@/modules/assets/zod/asset.zod";
 import { ISSubscriptionSchema } from "@/modules/subscriptions/common/subscription.zod";
 
 export const CommunityVisibilitySchema = z.enum(["private", "public"]);
@@ -12,7 +12,7 @@ export const CommunitySchema = z.object({
   key: z.string(),
   name: z.string(),
   description: z.string(),
-  logo: MediaFileSchema,
+  logo: AssetReferenceSchema.nullish(),
   isSuspended: z.boolean(),
   visibility: CommunityVisibilitySchema,
   planType: CommunityPlanTypeSchema.default("free"),
