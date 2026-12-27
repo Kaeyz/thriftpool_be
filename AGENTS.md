@@ -47,7 +47,8 @@ This repository is a pnpm monorepo. The primary application is `apps/cp-server`;
 
 ## Tests and verification
 
-- Tests use Vitest and follow the `*.test.ts` naming convention. Put tests near the code or in the location already used by that module.
+- Tests use Vitest and follow the `*.test.ts` naming convention.
+- Place every test file in a sibling `__tests__` directory within the folder it tests. For example, code in `src/modules/pools/services/` has tests in `src/modules/pools/services/__tests__/`. Do not place test files directly alongside source files.
 - Run the narrowest relevant test first, then the `cp-server` checks applicable to the change:
   - `pnpm cp test`
   - `pnpm cp lint`
