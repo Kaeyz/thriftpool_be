@@ -22,3 +22,5 @@ export type CommunityInput = z.infer<typeof CommunityInputSchema>;
 export type ValidateCommunityOptions = {
   isSuspended?: boolean;
 };
+
+export type CommunityContextOptions = { allowInactiveSubscription?: boolean };

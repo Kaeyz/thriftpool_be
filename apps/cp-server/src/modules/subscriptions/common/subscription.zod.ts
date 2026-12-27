@@ -14,6 +14,7 @@ export const SubscriptionSchema = z.object({
   durationMonths: z.number().int().positive(),
   startDate: z.iso.date(),
   endDate: z.iso.date(),
+  nextBillingDate: z.iso.date().optional(),
   status: SubscriptionStatusSchema,
   planFeatures: PricingFeatureSchema,
   autoRenew: z.boolean(),

@@ -1,4 +1,4 @@
-import { parseSelectFromSchema } from "@packages/core/database";
+import { isPathSelected, parseSelectFromSchema } from "@packages/core/database";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IPSubscriptionSchema } from "../../common/subscription.zod";
 import { SubscriptionModel } from "../subscription";
@@ -11,6 +11,13 @@ describe("subscription population", () => {
   it("stores community and plan details", () => {
     expect(SubscriptionModel.schema.path("community")).toBeDefined();
     expect(SubscriptionModel.schema.path("planFeatures")).toBeDefined();
+  });
+
+  it("retains the next billing date for persistence and list projections", () => {
+    const subscription = new SubscriptionModel({ nextBillingDate: "2026-01-31" });
+
+    expect(subscription.toObject().nextBillingDate).toBe("2026-01-31");
+    expect(isPathSelected(parseSelectFromSchema(IPSubscriptionSchema), "nextBillingDate")).toBe(true);
   });
 
   it.each([

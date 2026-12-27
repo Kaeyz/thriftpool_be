@@ -1,6 +1,7 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
 import type { Request, Response } from "express";
 import passport from "passport";
+import type { CommunityContextOptions } from "@/modules/communities/common/community.dto";
 import { validateCommunity } from "@/modules/communities/services/community.ctx";
 import type { ISUser } from "@/modules/users/common/user.dto";
 
@@ -16,8 +17,8 @@ export const authenticateHttp = (req: Request, res: Response): Promise<ISUser> =
   });
 };
 
-export const validateHttpCommunity = async (req: Request) => {
+export const validateHttpCommunity = async (req: Request, options?: CommunityContextOptions) => {
   const communityKey = req.headers["community-key"] as string | undefined;
-  req.ctx = await validateCommunity(req.ctx, communityKey);
+  req.ctx = await validateCommunity(req.ctx, communityKey, options);
   return req.ctx;
 };

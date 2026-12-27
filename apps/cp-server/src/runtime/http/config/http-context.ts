@@ -10,6 +10,7 @@ import type { ISUser } from "@/modules/users/common/user.dto";
 type BaseCtxConfig = {
   authenticate?: boolean;
   requireCommunity?: boolean;
+  allowInactiveSubscription?: boolean;
   dbTransaction?: boolean;
   roleConfig?: { community?: string[]; admin?: string[] };
 };
@@ -21,7 +22,7 @@ export const useApiCtx = (config: CtxConfig) => {
     const resolvedConfig: BaseCtxConfig = typeof config === "function" ? config(req) : config;
 
     try {
-      const { dbTransaction, authenticate, requireCommunity, roleConfig } = resolvedConfig;
+      const { dbTransaction, authenticate, requireCommunity, allowInactiveSubscription, roleConfig } = resolvedConfig;
       let user: ISUser | null = null;
       if (authenticate) user = await authenticateHttp(req, res);
       if ((authenticate && req.ctx.requestSource === "admin-app") || roleConfig?.admin) {
@@ -32,7 +33,7 @@ export const useApiCtx = (config: CtxConfig) => {
       let authorizeCommunityRes: AuthorizeRoleRes | null = null;
 
       if (requireCommunity) {
-        await validateHttpCommunity(req);
+        await validateHttpCommunity(req, { allowInactiveSubscription });
         if (roleConfig?.community) authorizeCommunityRes = await validateCommunityRole(req.ctx, roleConfig.community);
       }
 

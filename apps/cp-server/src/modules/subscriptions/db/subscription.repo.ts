@@ -26,7 +26,7 @@ export class SubscriptionRepository {
   static update(
     ctx: Ctx,
     id: string,
-    data: Partial<Pick<ISubscriptionInput, "status" | "autoRenew">>
+    data: Partial<Pick<ISubscriptionInput, "status" | "autoRenew" | "nextBillingDate">>
   ): Promise<SubscriptionDoc | null> {
     return SubscriptionModel.findByIdAndUpdate(id, data, { new: true, session: ctx?.session });
   }

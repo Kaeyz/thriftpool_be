@@ -15,6 +15,7 @@ const SubscriptionSchema: Schema = new Schema(
     durationMonths: { type: Number, required: true },
     startDate: { type: String, required: true },
     endDate: { type: String, required: true },
+    nextBillingDate: { type: String },
     status: { type: String, enum: SubscriptionStatusSchema.options, required: true },
     planFeatures: {
       type: Map,

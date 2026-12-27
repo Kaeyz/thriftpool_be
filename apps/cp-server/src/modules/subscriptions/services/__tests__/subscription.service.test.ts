@@ -83,6 +83,7 @@ describe("SubscriptionService", () => {
       durationMonths: 1,
       startDate: "2026-01-31",
       endDate: "2026-02-28",
+      nextBillingDate: "2026-01-31",
       status: "active",
       planFeatures: pricingPlan.features,
       autoRenew: false,

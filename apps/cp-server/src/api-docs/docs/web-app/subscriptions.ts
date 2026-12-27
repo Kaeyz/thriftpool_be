@@ -4,6 +4,7 @@
  *   get:
  *     tags: [Subscriptions]
  *     summary: View subscription history for the current community (owner/admin only)
+ *     description: Available even when the community has no active subscription.
  *     security:
  *       - AuthToken: []
  *         CommunityKey: []
@@ -45,6 +46,7 @@
  *   post:
  *     tags: [Subscriptions]
  *     summary: Subscribe the current community to a pricing plan (community owner only)
+ *     description: Available even when the community has no active subscription.
  *     security:
  *       - AuthToken: []
  *         CommunityKey: []

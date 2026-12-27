@@ -8,4 +8,6 @@ export type ISubscription = Omit<z.infer<typeof SubscriptionSchema>, "id" | "pri
 
 export type SubscriptionDoc = z.infer<typeof SubscriptionSchema> & Document;
 
-export type ISubscriptionInput = Omit<ISubscription, "createdAt" | "updatedAt">;
+export type ISubscriptionInput = Omit<ISubscription, "createdAt" | "updatedAt" | "nextBillingDate"> & {
+  nextBillingDate: string;
+};

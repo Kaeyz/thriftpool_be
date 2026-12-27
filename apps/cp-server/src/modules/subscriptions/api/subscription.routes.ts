@@ -53,6 +53,7 @@ export const webAppSubscriptionRouter = (rootPath: string, router: Router) => {
     useApiCtx({
       authenticate: true,
       requireCommunity: true,
+      allowInactiveSubscription: true,
       roleConfig: { community: allCommunityAdmin },
     }),
     validateHttpInput(WebAppSubscriptionQuerySchema, "query"),
@@ -64,6 +65,7 @@ export const webAppSubscriptionRouter = (rootPath: string, router: Router) => {
     useApiCtx({
       authenticate: true,
       requireCommunity: true,
+      allowInactiveSubscription: true,
       roleConfig: { community: ["owner"] },
       dbTransaction: true,
     }),

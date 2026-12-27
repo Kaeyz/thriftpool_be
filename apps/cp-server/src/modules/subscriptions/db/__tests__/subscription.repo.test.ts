@@ -67,6 +67,17 @@ describe("SubscriptionRepository", () => {
     expect(mocks.Subscription.findOne).toHaveBeenCalledWith({ community: "community-1", status: "active" }, {}, { session });
   });
 
+  it("updates the next billing date in the current session", async () => {
+    mocks.Subscription.findByIdAndUpdate.mockResolvedValue("updated");
+
+    await expect(SubscriptionRepository.update(ctx, "s1", { nextBillingDate: "2026-02-28" })).resolves.toBe("updated");
+    expect(mocks.Subscription.findByIdAndUpdate).toHaveBeenCalledWith(
+      "s1",
+      { nextBillingDate: "2026-02-28" },
+      { new: true, session }
+    );
+  });
+
   describe("getAll", () => {
     it("returns paginated subscriptions with an empty filter by default", async () => {
       mocks.Subscription.find.mockReturnValue(query);

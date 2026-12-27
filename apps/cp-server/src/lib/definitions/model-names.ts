@@ -13,3 +13,5 @@ export const ROLES = "roles";
 export const SUBSCRIPTIONS = "subscriptions";
 export const TRANSACTIONS = "transactions";
 export const USERS = "users";
+export const WALLETS = "wallets";
+export const WALLET_HISTORIES = "wallet_histories";

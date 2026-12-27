@@ -29,14 +29,16 @@ export class SubscriptionService {
     }
 
     const start = new Date();
+    const startDate = SubscriptionUtils.formatDate(start);
     const subscriptionData: ISubscriptionInput = {
       community: communityId,
       pricingPlan: input.pricingPlanId,
       currency: input.currency,
       monthlyPrice,
       durationMonths,
-      startDate: SubscriptionUtils.formatDate(start),
+      startDate,
       endDate: SubscriptionUtils.getEndDate(start, durationMonths),
+      nextBillingDate: startDate,
       status: SubscriptionStatusSchema.enum.active,
       planFeatures: pricingPlan.features,
       autoRenew: input.autoRenew ?? false,
