@@ -7,7 +7,7 @@ vi.mock("@packages/runtime/http", () => ({
   getApiSuccessResponse: (_res: Response, body: unknown) => body,
 }));
 
-vi.mock("../services/subscription.service", () => ({
+vi.mock("../../services/subscription.service", () => ({
   SubscriptionService: { getSubscriptions: vi.fn() },
 }));
 

@@ -8,6 +8,7 @@ export const generalAdminPermissionCodes = {
   managePricingPlans: "ad:prn:mg",
   viewSubscriptions: "ad:sub:vw",
   manageSubscriptions: "ad:sub:mg",
+  viewWallets: "ad:wlt:vw",
   all: "ad:gen:*",
 };
 
@@ -56,6 +57,11 @@ export const generalAdminPermissionsData = [
     label: "Manage Subscriptions",
     code: generalAdminPermissionCodes.manageSubscriptions,
     description: "Create community subscriptions",
+  },
+  {
+    label: "View Wallets",
+    code: generalAdminPermissionCodes.viewWallets,
+    description: "View platform, community, and user wallets",
   },
   {
     label: "General Config Admin",

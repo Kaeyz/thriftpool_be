@@ -1,4 +1,6 @@
 import { addVirtualId, isPathSelected, parseSelectFromSchema } from "@packages/core/database";
+import { CurrencyCode } from "@packages/core/enums";
+import { CurrencyCodeSchema } from "@packages/core/zod-schemas";
 import type { Model, Query } from "mongoose";
 import { Schema, models, model } from "mongoose";
 import { CommunityPlanTypeSchema } from "../zod/community.zod";
@@ -16,6 +18,12 @@ const CommunitySchema: Schema = new Schema(
     isSuspended: { type: Boolean, default: false },
     visibility: { type: String, enum: ["private", "public"] },
     planType: { type: String, enum: CommunityPlanTypeSchema.options, default: "free" },
+    settings: {
+      supportedCurrencies: {
+        type: [{ type: String, enum: CurrencyCodeSchema.options }],
+        default: () => [CurrencyCode.NGN],
+      },
+    },
   },
   {
     timestamps: { createdAt: true, updatedAt: true },

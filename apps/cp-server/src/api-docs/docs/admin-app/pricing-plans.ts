@@ -24,6 +24,7 @@
  *   post:
  *     tags: [Pricing Plans]
  *     summary: Create a pricing plan (requires manage pricing plans permission)
+ *     description: Set features.noOfWallets to control the maximum number of community wallets; the default is 1.
  *     security:
  *       - AuthToken: []
  *     requestBody:

@@ -36,6 +36,34 @@ describe("WalletRepo", () => {
     expect(first.ref).not.toBe(second.ref);
   });
 
+  it("upserts platform wallets without changing existing balances or timestamps", async () => {
+    const upsert = vi.spyOn(Wallet, "findOneAndUpdate").mockReturnValue(Promise.resolve(null) as never);
+
+    await WalletRepo.ensurePlatformWallet(ctx, CurrencyCode.NGN);
+
+    expect(upsert).toHaveBeenCalledWith(
+      { type: "platform", currency: CurrencyCode.NGN },
+      { $setOnInsert: { ref: expect.stringMatching(/^WLT-/), createdAt: expect.any(Date), updatedAt: expect.any(Date) } },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, timestamps: false, session }
+    );
+  });
+
+  it("looks up a community wallet by currency using the session", async () => {
+    const find = vi.spyOn(Wallet, "findOne").mockReturnValue(Promise.resolve(null) as never);
+
+    await WalletRepo.getByCommunityAndCurrency(ctx, userId, CurrencyCode.NGN);
+
+    expect(find).toHaveBeenCalledWith({ type: "community", community: userId, currency: CurrencyCode.NGN }, {}, { session });
+  });
+
+  it("looks up a user wallet by currency using the session", async () => {
+    const find = vi.spyOn(Wallet, "findOne").mockReturnValue(Promise.resolve(null) as never);
+
+    await WalletRepo.getByUserAndCurrency(ctx, userId, CurrencyCode.USD);
+
+    expect(find).toHaveBeenCalledWith({ type: "user", user: userId, currency: CurrencyCode.USD }, {}, { session });
+  });
+
   it("lists filtered wallets using the session and returns serialized minor units", async () => {
     const wallet = new Wallet({
       ref: "WLT-test",
@@ -65,13 +93,22 @@ describe("WalletRepo", () => {
       userId,
       type: "user",
       currency: CurrencyCode.NGN,
+      ref: "WLT-test",
+      search: "a.b",
       page: 2,
       limit: 3,
       sortKey: "currency",
       sortDir: "asc",
     });
 
-    const filter = { type: "user", user: userId, currency: CurrencyCode.NGN };
+    const pattern = /\x61\.b/i;
+    const filter = {
+      type: "user",
+      user: userId,
+      currency: CurrencyCode.NGN,
+      ref: "WLT-test",
+      $or: [{ ref: pattern }, { "kyc.data.value": pattern }],
+    };
     expect(find).toHaveBeenCalledWith(filter, null, { session });
     expect(count).toHaveBeenCalledWith(filter, { session });
     expect(dataQuery.skip).toHaveBeenCalledWith(3);

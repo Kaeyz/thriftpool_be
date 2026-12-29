@@ -43,9 +43,11 @@ describe("wallet model", () => {
     { owner: { type: "platform", user: id }, field: "user" },
     { owner: { type: "platform", community: id }, field: "community" },
     { owner: { type: "user", user: id, community: id }, field: "community" },
-  ])("rejects invalid owner references $owner", ({ owner, field }) => {
-    const wallet = new Wallet({ ...owner, ref: "WLT-test", currency: "NGN" });
-    expect(wallet.validateSync()?.errors).toHaveProperty(field);
+  ])("rejects invalid owner references in wallet responses $owner", ({ owner, field }) => {
+    const wallet = new Wallet({ ...owner, ref: "WLT-test", currency: "NGN", createdAt: now, updatedAt: now });
+    const result = WalletSchema.safeParse(JSON.parse(JSON.stringify(wallet)));
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues.some((issue) => issue.path.includes(field))).toBe(true);
   });
 
   it.each([-1n, 9223372036854775808n, Number.MAX_SAFE_INTEGER + 1])("rejects invalid balance %s", (balance) => {

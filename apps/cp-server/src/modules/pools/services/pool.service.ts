@@ -22,8 +22,13 @@ export class PoolService {
 
   static async createPool(ctx: Ctx, newPool: PoolInput) {
     const memberId = ctx?.communityMember?.id || "";
-    const communityId = ctx?.community?.id;
-    if (!communityId) throw new AppError(StatusCodes.UNAUTHORIZED, "Community subscription is required");
+    const community = ctx.community;
+    if (!community?.id) throw new AppError(StatusCodes.UNAUTHORIZED, "Community subscription is required");
+    const communityId = community.id;
+
+    if (!community.settings.supportedCurrencies.includes(newPool.currencyCode)) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_currency_not_supported);
+    }
 
     const { count } = await PoolRepo.getAll(ctx, { communityId, page: 1, limit: 1 });
     assertPlanLimit(ctx, "noOfPools", count);
@@ -88,10 +93,11 @@ export class PoolService {
   static async updatePool(ctx: Ctx, id: string, updateData: PoolInput) {
     let pool = await PoolRepo.getById(ctx, id);
     PoolUtils.validatePool(pool, { status: "initiated" });
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    if (updateData.currencyCode !== pool.currencyCode) throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_currency_immutable);
 
     const poolInput: IPoolInput = {
       amount: updateData.amount,
-      currencyCode: updateData.currencyCode as CurrencyCode,
       description: updateData.description,
       name: updateData.name,
       noOfSlots: updateData.noOfSlot,

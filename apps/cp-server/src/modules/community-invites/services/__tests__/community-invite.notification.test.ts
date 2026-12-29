@@ -5,7 +5,7 @@ import { emailService } from "@/lib/helpers/email";
 import { NotificationService } from "@/modules/notifications";
 import { UserService } from "@/modules/users";
 
-vi.mock("../db/community-invite.repo");
+vi.mock("../../db/community-invite.repo");
 vi.mock("@/config/keys", () => ({ getKeys: () => ({ webAppUrl: "https://app.example" }) }));
 vi.mock("@/lib/helpers/email", () => ({ emailService: { send: vi.fn() } }));
 vi.mock("@/modules/notifications", () => ({ NotificationService: { createNotification: vi.fn() } }));

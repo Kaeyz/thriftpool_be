@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
 }));
 
-vi.mock("./upload-config", () => ({
+vi.mock("../upload-config", () => ({
   validateEntityName: mocks.validateEntityName,
   fileUploadConfigs: {
     user: {
@@ -30,7 +30,7 @@ vi.mock("./upload-config", () => ({
     },
   },
 }));
-vi.mock("./cloudinary", () => ({ CloudinaryService: { upload: mocks.upload } }));
+vi.mock("../cloudinary", () => ({ CloudinaryService: { upload: mocks.upload } }));
 vi.mock("@/modules/assets", () => ({ AssetService: { recordUpload: vi.fn() } }));
 
 const ctx: Ctx = { requestSource: "web-app" };

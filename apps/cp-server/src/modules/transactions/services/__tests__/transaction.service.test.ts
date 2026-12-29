@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   sanitize: vi.fn((transaction) => transaction),
 }));
 
-vi.mock("../db/repo/transaction.repo", () => ({
+vi.mock("../../db/repo/transaction.repo", () => ({
   TransactionRepo: {
     create: mocks.create,
     getById: mocks.getById,
@@ -25,7 +25,7 @@ vi.mock("../db/repo/transaction.repo", () => ({
     updateByStatus: mocks.updateByStatus,
   },
 }));
-vi.mock("../common/transaction.utils", () => ({
+vi.mock("../../common/transaction.utils", () => ({
   TransactionUtils: {
     sanitize: mocks.sanitize,
     validateTransaction: vi.fn((transaction) => transaction),

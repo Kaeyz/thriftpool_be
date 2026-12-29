@@ -18,6 +18,10 @@ export const WalletKycSchema = z.object({
   isVerified: z.boolean(),
 });
 
+export const WalletInputSchema = z.object({
+  currency: CurrencyCodeSchema,
+});
+
 export const WalletSchema = z
   .object({
     id: z.string(),
@@ -50,6 +54,20 @@ export const WalletQueryInputSchema = z.object({
   currency: CurrencyCodeSchema.optional(),
   status: WalletStatusSchema.optional(),
   ref: z.string().min(1).optional(),
+  search: FieldSchemas.textSchema("search").optional(),
   sortKey: z.enum(["createdAt", "currency", "status"]).optional(),
   sortDir: SortDirectionSchema.optional(),
+});
+
+export const WalletListOptionsSchema = WalletQueryInputSchema.omit({
+  type: true,
+  userId: true,
+  communityId: true,
+});
+
+export const WalletQueryResponseSchema = z.object({
+  data: z.array(WalletSchema),
+  count: z.int(),
+  page: z.int(),
+  limit: z.int(),
 });

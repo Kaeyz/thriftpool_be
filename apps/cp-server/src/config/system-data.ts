@@ -2,11 +2,13 @@ import type { NextFunction, Request, Response } from "express";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { AdminRoleService } from "@/modules/roles";
 import { AdminAccountService } from "@/modules/users";
+import { PlatformWalletService } from "@/modules/wallets";
 
 export const setupSystemData = async () => {
   const ctx: Ctx = { requestSource: "system" };
   await AdminRoleService.getDefaultAdminRole(ctx);
   await AdminAccountService.createSuperAdmin(ctx);
+  await PlatformWalletService.initializePlatformWallets(ctx);
   // eslint-disable-next-line no-console
   console.log("Thriftpool is ready for business");
 };

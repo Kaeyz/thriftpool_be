@@ -17,6 +17,7 @@ import { webAppSubscriptionRouter } from "@/modules/subscriptions/api/subscripti
 import { webAppTransactionRouter } from "@/modules/transactions/api/transaction.routes";
 import { webAppUserRouter } from "@/modules/users/api/user.routes";
 import { webAppUtilsRouter } from "@/modules/utils/api/utils.routes";
+import { webAppWalletRouter } from "@/modules/wallets/api/wallet.routes";
 
 export const setupWebAppRoutes = (router: Router) => {
   const rootPath = "/web-app";
@@ -46,6 +47,7 @@ export const setupWebAppRoutes = (router: Router) => {
   router = webAppInvoiceRouter(rootPath, router);
   router = webAppTransactionRouter(rootPath, router);
   router = webAppUtilsRouter(rootPath, router);
+  router = webAppWalletRouter(rootPath, router);
 
   router = setupDocs(router, options);
 

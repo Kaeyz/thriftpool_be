@@ -97,6 +97,7 @@
  *               $ref: '#/components/schemas/Pools'
  *   post:
  *     summary: Create a new pool
+ *     description: The currency must be supported by the community.
  *     tags: [Pools]
  *     security:
  *       - AuthToken: []
@@ -155,7 +156,8 @@
  *               type: object
  *               $ref: '#/components/schemas/Pool'
  *   put:
- *     summary: Update community
+ *     summary: Update an initiated pool
+ *     description: Pool currency cannot be changed after creation.
  *     tags: [Pools]
  *     security:
  *       - AuthToken: []

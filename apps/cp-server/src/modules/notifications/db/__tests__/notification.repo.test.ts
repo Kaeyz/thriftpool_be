@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => {
   query.limit.mockReturnValue(query);
   return { findOneAndUpdate: vi.fn(), findOne: vi.fn(), find: vi.fn(() => query), countDocuments: vi.fn(), query };
 });
-vi.mock("./notification.model", () => ({ NotificationModel: mocks }));
+vi.mock("../notification.model", () => ({ NotificationModel: mocks }));
 
 import { NotificationRepo } from "../notification.repo";
 

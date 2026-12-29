@@ -19,6 +19,7 @@ const freeCommunity = ISCommunitySchema.parse({
   isSuspended: false,
   visibility: "private",
   planType: "free",
+  settings: { supportedCurrencies: ["NGN"] },
   createdAt: 0,
 });
 const freePlanCtx: Ctx = { requestSource: "web-app", community: freeCommunity };
@@ -28,6 +29,7 @@ describe("assertPlanLimit", () => {
     ["noOfMembers", 24, 25],
     ["noOfPools", 2, 3],
     ["noOfPoolSlots", 9, 10],
+    ["noOfWallets", 0, 1],
   ] as const)("uses the free-plan default for %s", (feature, allowedCount, limit) => {
     expect(() => assertPlanLimit(freePlanCtx, feature, allowedCount)).not.toThrow();
     expect(() => assertPlanLimit(freePlanCtx, feature, limit)).toThrow(`Plan limit reached for ${feature}`);

@@ -25,4 +25,11 @@ export const pricingFeaturesOptions: FeatureConfig[] = [
     description: "Maximum number of member slots allowed in each pool",
     type: "number",
   },
+  {
+    name: "Wallets per community",
+    key: "noOfWallets",
+    default: 1,
+    description: "Maximum number of community wallets",
+    type: "number",
+  },
 ];

@@ -10,7 +10,7 @@ import { socketService } from "@/runtime/socket/socket";
 import { appWorker } from "@/runtime/worker/client";
 
 const socketMocks = vi.hoisted(() => ({ isRoomConnected: vi.fn(), emitEvent: vi.fn() }));
-vi.mock("../db/notification.repo", () => ({
+vi.mock("../../db/notification.repo", () => ({
   NotificationRepo: {
     create: vi.fn(),
     getAll: vi.fn(),
@@ -52,6 +52,7 @@ const user: ISUser = {
   createdAt: 0,
 };
 const input = { userId, namespace: "web-app", type: "example", title: "Title", message: "Message", data: {} } as const;
+const mailError = { name: "internal_server_error", message: "mail unavailable", statusCode: 500 } as const;
 const notification = () => new NotificationModel({ ...input, user: userId, createdAt: new Date("2026-01-01T00:00:00.000Z") });
 
 describe("NotificationService", () => {
@@ -179,11 +180,11 @@ describe("NotificationService", () => {
     vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
     vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
     vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(doc);
-    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: "mail unavailable" });
+    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: mailError });
     await expect(NotificationService.checkNotification(ctx, doc.id)).rejects.toMatchObject({
       errorCode: 500,
       message: "Notification email failed",
-      data: "mail unavailable",
+      data: mailError,
     });
     expect(NotificationRepo.finishEmail).toHaveBeenCalledWith(ctx, doc.id, false);
   });
@@ -203,12 +204,12 @@ describe("NotificationService", () => {
     const doc = notification();
     vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
     vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
-    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: "mail unavailable" });
+    vi.mocked(emailService.send).mockResolvedValue({ status: "failed", data: mailError });
     vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(null);
     await expect(NotificationService.checkNotification(ctx, doc.id)).rejects.toMatchObject({
       errorCode: 500,
       message: "Notification could not be reset",
-      data: "mail unavailable",
+      data: mailError,
     });
   });
 

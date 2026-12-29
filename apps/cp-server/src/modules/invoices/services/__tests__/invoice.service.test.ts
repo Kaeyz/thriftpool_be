@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getCommunityPoolIds: vi.fn(), getAll: vi.fn(), getByIdInPools: vi.fn() }));
-vi.mock("../db/repo/invoice.repo", () => ({
+vi.mock("../../db/repo/invoice.repo", () => ({
   InvoiceRepo: { getAll: mocks.getAll, getByIdInPools: mocks.getByIdInPools },
 }));
 vi.mock("@/modules/pools", () => ({

@@ -18,6 +18,7 @@ import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
 import { WebAppUserSchemas } from "@/modules/users/api/user.web-schema";
 import { AdminAppUtilsSchemas } from "@/modules/utils/api/utils.admin-schema";
 import { WebAppUtilsSchemas } from "@/modules/utils/api/utils.web-schema";
+import { AdminAppWalletSchemas, WebAppWalletSchemas } from "@/modules/wallets/api/wallet.schema";
 
 const CommonSchema = {
   HttpRes: z.toJSONSchema(HttpResponseSchema(null)),
@@ -39,6 +40,7 @@ export const webAppSchemas = {
   ...WebAppSubscriptionSchemas,
   ...WebAppUtilsSchemas,
   ...WebAppTransactionSchemas,
+  ...WebAppWalletSchemas,
 };
 
 export const adminAppSchemas = {
@@ -50,4 +52,5 @@ export const adminAppSchemas = {
   ...AdminAppRoleSchemas,
   ...AdminAppPricingPlanSchemas,
   ...AdminAppSubscriptionSchemas,
+  ...AdminAppWalletSchemas,
 };

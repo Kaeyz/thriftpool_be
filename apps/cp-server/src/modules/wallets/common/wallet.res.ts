@@ -1,0 +1,9 @@
+export const COMMUNITY_WALLET_CREATED = "Community wallet created";
+export const COMMUNITY_WALLET_EXISTS = "Community already has a wallet for this currency";
+export const COMMUNITY_WALLET_CURRENCY_NOT_SUPPORTED = "Currency is not supported by this community";
+export const COMMUNITY_CONTEXT_REQUIRED = "Community context is required";
+export const USER_WALLET_CREATED = "User wallet created";
+export const USER_WALLET_EXISTS = "User already has a wallet for this currency";
+export const USER_WALLET_CURRENCY_NOT_SUPPORTED = "Currency is not supported for user wallets";
+export const USER_CONTEXT_REQUIRED = "User context is required";
+export const WALLETS_RETRIEVED = "Wallets retrieved";

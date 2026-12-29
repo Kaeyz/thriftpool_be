@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ createForPoolSlotTurn: vi.fn(), getAll: vi.fn() }));
-vi.mock("../db/repo/invoice.repo", () => ({
+vi.mock("../../db/repo/invoice.repo", () => ({
   InvoiceRepo: { createForPoolSlotTurn: mocks.createForPoolSlotTurn, getAll: mocks.getAll },
 }));
 vi.mock("@/modules/pools", () => ({ PoolSlotService: {} }));

@@ -58,6 +58,6 @@ export class CommunityRepo {
   }
 
   static update(ctx: Ctx, id: string, data: ICommunityInput): Promise<CommunityDoc | null> {
-    return Community.findByIdAndUpdate(id, data, { new: true, session: ctx?.session });
+    return Community.findByIdAndUpdate(id, data, { new: true, runValidators: true, session: ctx?.session });
   }
 }

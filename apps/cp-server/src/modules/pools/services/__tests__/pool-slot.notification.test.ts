@@ -5,9 +5,9 @@ import { PoolSlotService } from "../pool-slot.service";
 import { BankAccountService } from "@/modules/bank-accounts";
 import { NotificationService } from "@/modules/notifications";
 
-vi.mock("../db/repo/pool-slot.repo");
-vi.mock("../db/repo/pool.repo");
-vi.mock("./pool.utils", () => ({
+vi.mock("../../db/repo/pool-slot.repo");
+vi.mock("../../db/repo/pool.repo");
+vi.mock("../pool.utils", () => ({
   PoolUtils: {
     validatePoolIdFromSlot: () => "pool-id",
     validatePool: vi.fn(),

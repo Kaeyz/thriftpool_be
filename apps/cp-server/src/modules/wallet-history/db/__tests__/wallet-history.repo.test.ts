@@ -71,43 +71,40 @@ describe("WalletHistoryRepo", () => {
   });
 
   it.each([
-    ["without", undefined, true],
-    ["with", session, false],
-  ] as const)(
-    "runs the count query at the appropriate time %s a session",
-    async (_label, currentSession, countStartsImmediately) => {
-      let resolveData!: (entries: WalletHistoryDoc[]) => void;
-      const data = new Promise<WalletHistoryDoc[]>((resolve) => {
-        resolveData = resolve;
-      });
-      const dataQuery = {
-        select: vi.fn(),
-        skip: vi.fn(),
-        limit: vi.fn(),
-        sort: vi.fn(),
-        transform: vi.fn().mockReturnValue(data),
-      };
-      dataQuery.select.mockReturnValue(dataQuery);
-      dataQuery.skip.mockReturnValue(dataQuery);
-      dataQuery.limit.mockReturnValue(dataQuery);
-      dataQuery.sort.mockReturnValue(dataQuery);
-      const countStarted = vi.fn();
-      const countQuery = {
-        then: (resolve: (count: number) => void) => Promise.resolve().then(() => resolve(countStarted() ?? 0)),
-      };
-      vi.spyOn(WalletHistory, "find").mockReturnValue(dataQuery as never);
-      vi.spyOn(WalletHistory, "countDocuments").mockReturnValue(countQuery as never);
+    ["without", undefined],
+    ["with", session],
+  ] as const)("runs the count query concurrently %s a session", async (_label, currentSession) => {
+    let resolveData!: (entries: WalletHistoryDoc[]) => void;
+    const data = new Promise<WalletHistoryDoc[]>((resolve) => {
+      resolveData = resolve;
+    });
+    const dataQuery = {
+      select: vi.fn(),
+      skip: vi.fn(),
+      limit: vi.fn(),
+      sort: vi.fn(),
+      transform: vi.fn().mockReturnValue(data),
+    };
+    dataQuery.select.mockReturnValue(dataQuery);
+    dataQuery.skip.mockReturnValue(dataQuery);
+    dataQuery.limit.mockReturnValue(dataQuery);
+    dataQuery.sort.mockReturnValue(dataQuery);
+    const countStarted = vi.fn();
+    const countQuery = {
+      then: (resolve: (count: number) => void) => Promise.resolve().then(() => resolve(countStarted() ?? 0)),
+    };
+    vi.spyOn(WalletHistory, "find").mockReturnValue(dataQuery as never);
+    vi.spyOn(WalletHistory, "countDocuments").mockReturnValue(countQuery as never);
 
-      const result = WalletHistoryRepo.getAll({ requestSource: "system", session: currentSession }, { walletId });
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      const startedBeforeData = countStarted.mock.calls.length > 0;
-      resolveData([]);
-      await result;
+    const result = WalletHistoryRepo.getAll({ requestSource: "system", session: currentSession }, { walletId });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const startedBeforeData = countStarted.mock.calls.length > 0;
+    resolveData([]);
+    await result;
 
-      expect(startedBeforeData).toBe(countStartsImmediately);
-      expect(countStarted).toHaveBeenCalledOnce();
-    }
-  );
+    expect(startedBeforeData).toBe(true);
+    expect(countStarted).toHaveBeenCalledOnce();
+  });
 
   it("rejects an empty wallet scope rather than querying all histories", async () => {
     const find = vi.spyOn(WalletHistory, "find");

@@ -12,6 +12,7 @@ export const mockedDbPricingPlan = {
     noOfMembers: 25,
     noOfPools: 3,
     noOfPoolSlots: 10,
+    noOfWallets: 1,
   },
   priceOptions: {
     NGN: 10,

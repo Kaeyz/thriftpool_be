@@ -1,3 +1,4 @@
+import { CurrencyCode } from "@packages/core/enums";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import type { ISCommunity } from "@/modules/communities/common/community.dto";
@@ -16,6 +17,7 @@ const createCommunity = (planType: "free" | "paid"): ISCommunity => ({
   isSuspended: false,
   visibility: "private",
   planType,
+  settings: { supportedCurrencies: [CurrencyCode.NGN] },
   createdAt: 0,
 });
 

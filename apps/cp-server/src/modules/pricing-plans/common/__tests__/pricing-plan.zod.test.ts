@@ -14,11 +14,14 @@ describe("pricing plan feature schemas", () => {
       noOfMembers: 25,
       noOfPools: 3,
       noOfPoolSlots: 10,
+      noOfWallets: 1,
     });
   });
 
   it("rejects non-positive or fractional limits", () => {
     expect(PricingFeatureSchema.safeParse({ noOfMembers: 0 }).success).toBe(false);
     expect(PricingFeatureSchema.safeParse({ noOfPoolSlots: 1.5 }).success).toBe(false);
+    expect(PricingFeatureSchema.safeParse({ noOfWallets: 0 }).success).toBe(false);
+    expect(PricingFeatureSchema.parse({ noOfWallets: 3 }).noOfWallets).toBe(3);
   });
 });

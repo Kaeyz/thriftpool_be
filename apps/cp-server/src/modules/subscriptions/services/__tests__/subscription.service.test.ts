@@ -26,7 +26,7 @@ const pricingPlan = {
   name: "Basic",
   key: "basic",
   description: "Basic plan",
-  features: { noOfMembers: 25, noOfPools: 3, noOfPoolSlots: 10 },
+  features: { noOfMembers: 25, noOfPools: 3, noOfPoolSlots: 10, noOfWallets: 1 },
   defaultDurationInMonths: 1,
   type: "general",
   isDefaultPlan: false,

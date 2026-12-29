@@ -1,5 +1,6 @@
 import type { Server } from "http";
 import type { AddressInfo } from "net";
+import { AppError, StatusCodes } from "@packages/core/res-config";
 import { createHttpServer } from "@packages/runtime/http";
 import mongoose from "mongoose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,8 @@ import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
 import { UserRepo } from "@/modules/users/db/user.repo";
 import { UserUtils } from "@/modules/users/services/user.utils";
 import { AdminAppUtilsSchemas } from "@/modules/utils/api/utils.admin-schema";
+import { Wallet } from "@/modules/wallets/db/wallet.model";
+import { WalletRepo } from "@/modules/wallets/db/wallet.repo";
 import { authenticateHttp, validateHttpCommunity } from "@/runtime/http/config/http-headers";
 
 vi.mock("@/config/keys", () => ({
@@ -436,6 +439,111 @@ describe("admin app routing", () => {
     ).toBe(200);
     expect(list).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledOnce();
+  });
+
+  it("restricts wallet lists to admins with the wallet-view permission", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { userType: "admin", roles: [{ permissions: [String(req.headers.atk)] }] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(WalletRepo, "getAll").mockResolvedValue({ data: [], count: 0, page: 1, limit: 10 });
+    const ensure = vi.spyOn(WalletRepo, "ensurePlatformWallet");
+    const allowed = { atk: generalAdminPermissionCodes.viewWallets };
+    const denied = { atk: generalAdminPermissionCodes.viewUsers };
+
+    expect((await request("/admin-app/wallets", { headers: denied })).status).toBe(403);
+    expect((await request("/admin-app/wallets/platform", { headers: denied })).status).toBe(403);
+    expect(
+      (await request("/admin-app/wallets?type=community&currency=NGN&status=active&search=acct", { headers: allowed })).status
+    ).toBe(200);
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({ type: "community", currency: "NGN", status: "active", search: "acct" })
+    );
+    const platformPath =
+      "/admin-app/wallets/platform?type=community&communityId=507f1f77bcf86cd799439011&userId=507f1f77bcf86cd799439012&currency=USD&search=platform";
+    expect((await request(platformPath, { headers: allowed })).status).toBe(200);
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ requestSource: "admin-app" }),
+      expect.objectContaining({ type: "platform", currency: "USD", search: "platform" })
+    );
+    expect(list.mock.calls[1][1]).not.toHaveProperty("communityId");
+    expect(list.mock.calls[1][1]).not.toHaveProperty("userId");
+    expect(ensure).not.toHaveBeenCalled();
+    expect((await request("/admin-app/wallets?userId=invalid", { headers: allowed })).status).toBe(422);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it("restricts community wallet reads to owners and the selected community", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "owner-id", userType: "user", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    vi.mocked(validateHttpCommunity).mockImplementation(async (req) => {
+      req.ctx.community = { id: "community-id" } as never;
+      return req.ctx;
+    });
+    vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId")
+      .mockResolvedValueOnce({ data: { role: "owner" } } as never)
+      .mockResolvedValueOnce({ data: { role: "admin" } } as never);
+    const list = vi.spyOn(WalletRepo, "getAll").mockResolvedValue({ data: [], count: 0, page: 1, limit: 10 });
+    const path =
+      "/web-app/wallets/community?type=platform&communityId=507f1f77bcf86cd799439011&userId=507f1f77bcf86cd799439012&currency=NGN&search=kyc";
+
+    expect((await request(path, { headers: { "community-key": "community-key" } })).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "web-app" }),
+      expect.objectContaining({ type: "community", communityId: "community-id", currency: "NGN", search: "kyc" })
+    );
+    expect(list.mock.calls[0][1]).not.toHaveProperty("userId");
+    expect((await request(path, { headers: { "community-key": "community-key" } })).status).toBe(403);
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("restricts personal wallet reads and creation to the authenticated user", async () => {
+    const userId = "507f1f77bcf86cd799439011";
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      if (!req.headers.atk) throw new AppError(StatusCodes.UNAUTHENTICATED, "Authentication required");
+      const user = { id: userId, userType: "user", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    const list = vi.spyOn(WalletRepo, "getAll").mockResolvedValue({ data: [], count: 0, page: 1, limit: 10 });
+    const lookup = vi.spyOn(WalletRepo, "getByUserAndCurrency").mockResolvedValue(null);
+    const wallet = new Wallet({
+      ref: "WLT-user",
+      type: "user",
+      user: userId,
+      currency: "NGN",
+      createdAt: new Date("2026-01-15T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+    });
+    const create = vi.spyOn(WalletRepo, "create").mockResolvedValue(wallet);
+    const path =
+      "/web-app/wallets/user?type=platform&userId=507f1f77bcf86cd799439012&communityId=507f1f77bcf86cd799439013&search=test";
+    const body = JSON.stringify({ currency: "NGN", user: "507f1f77bcf86cd799439012", type: "platform", balance: "100" });
+
+    expect((await request(path)).status).toBe(401);
+    expect(
+      (await request("/web-app/wallets/user", { method: "POST", headers: { "content-type": "application/json" }, body })).status
+    ).toBe(401);
+    expect((await request(path, { headers: { atk: "token" } })).status).toBe(200);
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ requestSource: "web-app" }),
+      expect.objectContaining({ type: "user", userId, search: "test" })
+    );
+    expect(list.mock.calls[0][1]).not.toHaveProperty("communityId");
+    const response = await request("/web-app/wallets/user", {
+      method: "POST",
+      headers: { atk: "token", "content-type": "application/json" },
+      body,
+    });
+    expect(response.status).toBe(200);
+    expect(lookup).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "web-app" }), userId, "NGN");
+    expect(create).toHaveBeenCalledWith(expect.anything(), { type: "user", user: userId, currency: "NGN" });
+    expect(await response.json()).toMatchObject({ data: { type: "user", user: userId, currency: "NGN", balance: "0" } });
   });
 
   it("limits pricing plan management to the corresponding admin permissions", async () => {

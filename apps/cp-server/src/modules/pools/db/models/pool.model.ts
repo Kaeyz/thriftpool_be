@@ -23,7 +23,7 @@ const PoolSchema: Schema = new Schema(
     description: String,
     amount: Number,
     noOfSlots: Number,
-    currencyCode: { type: String, enum: currencyCodes },
+    currencyCode: { type: String, enum: currencyCodes, immutable: true },
     paymentInterval: { type: String, enum: PoolPaymentIntervalSchema.options },
     paymentMode: { type: String, enum: PoolPaymentModeSchema.options },
     poolAccountInfo: {

@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
   getBankAccount: vi.fn(),
 }));
 
-vi.mock("../db/repo/bank-account-history.repo", () => ({
+vi.mock("../../db/repo/bank-account-history.repo", () => ({
   BankAccountHistoryRepo: {
     createIfMissing: mocks.createIfMissing,
   },
 }));
-vi.mock("../common/bank-account-history.utils", () => ({
+vi.mock("../../common/bank-account-history.utils", () => ({
   BankAccountHistoryUtils: {
     sanitize: mocks.sanitize,
   },
@@ -37,6 +37,7 @@ describe("BankAccountHistoryService.recordTransaction", () => {
   it("records a debit for the sender and a credit for the receiver", async () => {
     const result = await BankAccountHistoryService.recordTransaction({} as never, {
       id: "transaction-1",
+      ref: "TRX-1",
       invoice: "invoice-1",
       fromBankAccount: "sender-bank-account",
       toBankAccount: "receiver-bank-account",

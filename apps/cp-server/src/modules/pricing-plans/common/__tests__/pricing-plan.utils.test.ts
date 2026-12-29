@@ -18,6 +18,9 @@ describe("PricingPlanUtils.sanitize", () => {
       isDefaultPlan: true,
       priceOptions: { NGN: 1, USD: 1, EUR: 1, GBP: 1 },
     };
-    expect(PricingPlanUtils.sanitize({ toJSON: () => plan } as never)).toEqual(plan);
+    expect(PricingPlanUtils.sanitize({ toJSON: () => plan } as never)).toEqual({
+      ...plan,
+      features: { ...plan.features, noOfWallets: 1 },
+    });
   });
 });

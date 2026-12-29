@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
   return { query, find: vi.fn(() => query), countDocuments: vi.fn(), findOneAndUpdate: vi.fn() };
 });
 
-vi.mock("../models/invoice.model", () => ({
+vi.mock("../../models/invoice.model", () => ({
   Invoice: {
     find: mocks.find,
     countDocuments: mocks.countDocuments,

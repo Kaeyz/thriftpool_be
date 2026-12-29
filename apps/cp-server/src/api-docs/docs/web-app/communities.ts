@@ -46,6 +46,7 @@
  * /communities:
  *   post:
  *     summary: Create a new community
+ *     description: Supported currencies default to NGN when settings are omitted.
  *     tags: [Communities]
  *     security:
  *       - AuthToken: []
@@ -71,6 +72,7 @@
  * /communities/me:
  *   put:
  *     summary: Update community
+ *     description: Owners can set supported currencies for new pools. Existing pools retain their currency.
  *     tags: [Communities]
  *     security:
  *       - AuthToken: []

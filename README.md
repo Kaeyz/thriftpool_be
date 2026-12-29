@@ -82,6 +82,13 @@ On startup, the server ensures the default admin role and super admin exist.
 Set the super-admin address in [`admin.ts`](./apps/cp-server/src/config/admin.ts)
 before starting the server; a newly created account receives an onboarding email.
 
+### User wallet currencies
+
+The `USER_WALLET_CURRENCIES` constant in
+[`wallet.const.ts`](./apps/cp-server/src/modules/wallets/common/wallet.const.ts)
+controls which currencies can be used to create personal wallets. Removing a
+currency does not affect existing wallets.
+
 ### Invoice and transaction references
 
 New pool invoices and transactions receive immutable, unique `ref` values prefixed

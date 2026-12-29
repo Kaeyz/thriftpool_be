@@ -34,6 +34,7 @@ export class CommunityService {
       description: newCommunity.description,
       visibility: newCommunity.visibility,
       planType: "free",
+      ...(newCommunity.settings && { settings: newCommunity.settings }),
     });
 
     await CommunityMemberService.createCommunityMember(
@@ -70,6 +71,7 @@ export class CommunityService {
       key: updateData.key,
       description: updateData.description,
       visibility: updateData.visibility,
+      ...(updateData.settings && { settings: updateData.settings }),
     });
 
     if (!community) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_NOT_UPDATED);

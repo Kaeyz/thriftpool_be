@@ -32,10 +32,18 @@ const NoOfPoolSlotsFeatureSchema = z.object({
   ...baseConfig,
 });
 
+const NoOfWalletsFeatureSchema = z.object({
+  key: z.literal("noOfWallets"),
+  type: z.literal("number"),
+  default: FeatureLimitSchema.default(1),
+  ...baseConfig,
+});
+
 export const FeatureConfigSchema = z.discriminatedUnion("key", [
   NoOfMembersFeatureSchema,
   NoOfPoolsFeatureSchema,
   NoOfPoolSlotsFeatureSchema,
+  NoOfWalletsFeatureSchema,
 ]);
 
 export type FeatureConfig = z.infer<typeof FeatureConfigSchema>;
@@ -44,6 +52,7 @@ export const PricingFeatureSchema = z.object({
   noOfMembers: FeatureLimitSchema.default(25),
   noOfPools: FeatureLimitSchema.default(3),
   noOfPoolSlots: FeatureLimitSchema.default(10),
+  noOfWallets: FeatureLimitSchema.default(1),
 });
 
 export type Feature = z.infer<typeof PricingFeatureSchema>;

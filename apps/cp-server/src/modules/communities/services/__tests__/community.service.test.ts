@@ -9,14 +9,14 @@ const mocks = vi.hoisted(() => ({
   sanitize: vi.fn((community) => community),
 }));
 
-vi.mock("../db/community.repo", () => ({
+vi.mock("../../db/community.repo", () => ({
   CommunityRepo: {
     getByKey: mocks.getByKey,
     update: mocks.update,
     create: mocks.create,
   },
 }));
-vi.mock("./community.utils", () => ({
+vi.mock("../community.utils", () => ({
   CommunityUtils: {
     sanitize: mocks.sanitize,
   },
