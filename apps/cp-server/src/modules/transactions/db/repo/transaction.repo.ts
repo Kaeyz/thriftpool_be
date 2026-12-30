@@ -1,6 +1,7 @@
 import { parseSelectFromSchema } from "@packages/core/database";
 import { buildPagination, buildSortObject } from "@packages/core/db-query";
 import { generateUniqueRef } from "@packages/core/helpers";
+import type { GetAllOptions } from "@packages/core/types";
 import { transformIds } from "@packages/core/validation";
 import type { GetTransactionsQuery, IPTransaction, TransactionStatus } from "../../common/transaction.dto";
 import { IPTransactionSchema } from "../../zod/transaction.zod";
@@ -22,7 +23,7 @@ export class TransactionRepo {
     return Transaction.findById<TransactionDoc>(id, {}, { session: ctx?.session });
   }
 
-  static async getAll(ctx: Ctx, query: GetTransactionsQuery) {
+  static async getAll(ctx: Ctx, query: GetTransactionsQuery, options: GetAllOptions = {}) {
     const { invoiceId, invoiceIds = [], status, sortKey, sortDir } = query;
     const normalizedInvoiceIds = transformIds(invoiceIds);
     const { skip, page, limit } = buildPagination(query.page, query.limit);
@@ -35,14 +36,12 @@ export class TransactionRepo {
     }
     if (status) queryObject.status = status;
 
-    const [data, count] = await Promise.all([
-      Transaction.find<IPTransaction>(queryObject, null, { session: ctx?.session })
-        .select(parseSelectFromSchema(IPTransactionSchema))
-        .skip(skip)
-        .limit(limit)
-        .sort(sort),
-      Transaction.countDocuments(queryObject, { session: ctx?.session }),
-    ]);
+    const dataQuery = Transaction.find<IPTransaction>(queryObject, null, { session: ctx?.session })
+      .select(parseSelectFromSchema(IPTransactionSchema))
+      .sort(sort);
+    if (options.paginate !== false) dataQuery.skip(skip).limit(limit);
+    const countQuery = Transaction.countDocuments(queryObject, { session: ctx?.session });
+    const [data, count] = ctx?.session ? [await dataQuery, await countQuery] : await Promise.all([dataQuery, countQuery]);
 
     return { data, count, page, limit };
   }

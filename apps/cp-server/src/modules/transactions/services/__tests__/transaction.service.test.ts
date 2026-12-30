@@ -10,10 +10,13 @@ const mocks = vi.hoisted(() => ({
   getPoolInvoiceIds: vi.fn(),
   getPoolInvoiceIdsByMembers: vi.fn(),
   getCommunityPoolIds: vi.fn(),
+  getTrustScoringEnabled: vi.fn(),
   getCommunityMemberIdsByUser: vi.fn(),
   applyInvoiceRemittance: vi.fn(),
   recordTransaction: vi.fn(),
   sanitize: vi.fn((transaction) => transaction),
+  getScoreRecord: vi.fn(),
+  recordContribution: vi.fn(),
 }));
 
 vi.mock("../../db/repo/transaction.repo", () => ({
@@ -49,11 +52,18 @@ vi.mock("@/modules/community-members", () => ({
 vi.mock("@/modules/pools", () => ({
   PoolService: {
     getCommunityPoolIds: mocks.getCommunityPoolIds,
+    getTrustScoringEnabled: mocks.getTrustScoringEnabled,
   },
 }));
 vi.mock("@/modules/bank-account-history", () => ({
   BankAccountHistoryService: {
     recordTransaction: mocks.recordTransaction,
+  },
+}));
+vi.mock("@/modules/trust-scores", () => ({
+  TrustScoreService: {
+    getScoreRecord: mocks.getScoreRecord,
+    recordContribution: mocks.recordContribution,
   },
 }));
 import { TransactionService } from "../transaction.service";
@@ -132,6 +142,25 @@ describe("TransactionService", () => {
       })
     ).rejects.toThrow("Transaction amount exceeds the invoice's remaining balance");
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it("records the submission time when proof is submitted", async () => {
+    mocks.getById.mockResolvedValue({ id: "transaction-1", invoice: "invoice-1", status: "awaiting_proof" });
+    mocks.getPoolInvoice.mockResolvedValue({ data: invoice });
+    mocks.updateByStatus.mockResolvedValue({ id: "transaction-1", status: "pending_approval" });
+
+    await TransactionService.submitTransactionProof(
+      { communityMember: { id: "sender-member" } } as never,
+      "transaction-1",
+      "proof-1"
+    );
+
+    expect(mocks.updateByStatus).toHaveBeenCalledWith(
+      expect.anything(),
+      "transaction-1",
+      "awaiting_proof",
+      expect.objectContaining({ proof: "proof-1", submittedAt: expect.any(Date) })
+    );
   });
 
   it("rejects registration by someone other than the nested sender member", async () => {
@@ -225,7 +254,7 @@ describe("TransactionService", () => {
     mocks.getById.mockResolvedValue(transaction);
     mocks.getPoolInvoice.mockResolvedValue({ data: invoice });
     mocks.updateByStatus.mockResolvedValue(completed);
-    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { id: invoice.id } });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { id: invoice.id, status: "partially_paid" } });
     mocks.recordTransaction.mockResolvedValue({ data: [] });
 
     await TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
@@ -234,6 +263,110 @@ describe("TransactionService", () => {
 
     expect(mocks.applyInvoiceRemittance).toHaveBeenCalledWith(expect.anything(), "invoice-1", "transaction-1", 30);
     expect(mocks.recordTransaction).toHaveBeenCalledWith(expect.anything(), completed);
+    expect(mocks.recordContribution).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["on time", "2026-01-10T00:00:00.000Z", true],
+    ["late", "2026-01-10T00:00:00.001Z", false],
+  ])("scores a fully approved payment submitted %s", async (_label, submittedAt, onTime) => {
+    const transaction = { id: "transaction-1", invoice: "invoice-1", amount: 100, status: "pending_approval", proof: "proof" };
+    const scoredInvoice = {
+      ...invoice,
+      dueDate: "2026-01-10T00:00:00.000Z",
+      invoiceData: { ...invoice.invoiceData, poolSlot: { id: "slot-1" }, turnNumber: 2 },
+    };
+    mocks.getById.mockResolvedValue(transaction);
+    mocks.getPoolInvoice.mockResolvedValue({ data: scoredInvoice });
+    mocks.updateByStatus.mockResolvedValue({ ...transaction, status: "completed" });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { ...scoredInvoice, status: "paid" } });
+    mocks.getScoreRecord.mockResolvedValue({ data: { memberId: "sender-member" } });
+    mocks.getAll.mockResolvedValue({ data: [{ submittedAt }], count: 1 });
+    mocks.recordTransaction.mockResolvedValue({ data: [] });
+
+    await TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
+      decision: "approve",
+    });
+
+    expect(mocks.recordContribution).toHaveBeenCalledWith(expect.anything(), {
+      poolSlotId: "slot-1",
+      memberId: "sender-member",
+      turn: 2,
+      onTime,
+    });
+  });
+
+  it("does not award points when any approved partial payment was submitted late", async () => {
+    const transaction = { id: "transaction-1", invoice: "invoice-1", amount: 50, status: "pending_approval", proof: "proof" };
+    const scoredInvoice = {
+      ...invoice,
+      dueDate: "2026-01-10T00:00:00.000Z",
+      invoiceData: { ...invoice.invoiceData, poolSlot: { id: "slot-1" }, turnNumber: 2 },
+    };
+    mocks.getById.mockResolvedValue(transaction);
+    mocks.getPoolInvoice.mockResolvedValue({ data: scoredInvoice });
+    mocks.updateByStatus.mockResolvedValue({ ...transaction, status: "completed" });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { ...scoredInvoice, status: "paid" } });
+    mocks.getScoreRecord.mockResolvedValue({ data: { memberId: "sender-member" } });
+    mocks.getAll.mockResolvedValue({
+      data: [{ submittedAt: "2026-01-09T00:00:00.000Z" }, { submittedAt: "2026-01-11T00:00:00.000Z" }],
+    });
+    await TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
+      decision: "approve",
+    });
+    expect(mocks.recordContribution).toHaveBeenCalledWith(expect.anything(), {
+      poolSlotId: "slot-1",
+      memberId: "sender-member",
+      turn: 2,
+      onTime: false,
+    });
+  });
+
+  it.each(["recipient-member", "sender-member"])("does not score a pool-account payout for %s", async (slotMember) => {
+    const transaction = { id: "transaction-1", invoice: "invoice-1", amount: 100, status: "pending_approval", proof: "proof" };
+    const payout = {
+      ...invoice,
+      invoiceData: { ...invoice.invoiceData, poolSlot: { id: "slot-1" }, turnNumber: 1 },
+    };
+    mocks.getById.mockResolvedValue(transaction);
+    mocks.getPoolInvoice.mockResolvedValue({ data: payout });
+    mocks.updateByStatus.mockResolvedValue({ ...transaction, status: "completed" });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { ...payout, status: "paid" } });
+    mocks.getScoreRecord.mockResolvedValue({ data: { memberId: slotMember, excludedTurn: 1 } });
+    await TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
+      decision: "approve",
+    });
+    expect(mocks.recordContribution).not.toHaveBeenCalled();
+    expect(mocks.getAll).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["legacy", false],
+    ["tracked", true],
+  ])("handles a missing score record for a %s pool", async (_label, tracked) => {
+    const transaction = { id: "transaction-1", invoice: "invoice-1", amount: 100, status: "pending_approval", proof: "proof" };
+    const scoredInvoice = {
+      ...invoice,
+      invoiceData: { ...invoice.invoiceData, pool: "pool-1", poolSlot: { id: "slot-1" }, turnNumber: 2 },
+    };
+    mocks.getById.mockResolvedValue(transaction);
+    mocks.getPoolInvoice.mockResolvedValue({ data: scoredInvoice });
+    mocks.updateByStatus.mockResolvedValue({ ...transaction, status: "completed" });
+    mocks.applyInvoiceRemittance.mockResolvedValue({ data: { ...scoredInvoice, status: "paid" } });
+    mocks.getScoreRecord.mockResolvedValue({ data: null });
+    mocks.getTrustScoringEnabled.mockResolvedValue({ data: tracked });
+    const decision = TransactionService.decideTransaction(
+      { communityMember: { id: "receiver-member" } } as never,
+      "transaction-1",
+      { decision: "approve" }
+    );
+    if (tracked) {
+      await expect(decision).rejects.toThrow("Pool score record is missing");
+      expect(mocks.recordTransaction).not.toHaveBeenCalled();
+    } else {
+      await expect(decision).resolves.toBeDefined();
+      expect(mocks.recordContribution).not.toHaveBeenCalled();
+    }
   });
 
   it("allows only the invoice receiver to decide", async () => {

@@ -16,6 +16,7 @@ export type ITransaction = {
   proof?: string;
   reference?: string;
   rejectionReason?: string;
+  submittedAt?: Date;
   completedAt?: Date;
   createdAt: Date;
   updatedAt: Date;

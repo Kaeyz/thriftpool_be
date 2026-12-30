@@ -26,6 +26,7 @@ export type IPool = {
     unit: DeadLineUnit;
   };
   status: PoolStatus;
+  trustScoringEnabled?: boolean;
   startDate: number;
   endDate: number;
 };

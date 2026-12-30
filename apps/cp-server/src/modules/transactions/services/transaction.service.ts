@@ -17,6 +17,7 @@ import { BankAccountHistoryService } from "@/modules/bank-account-history";
 import { CommunityMemberService } from "@/modules/community-members";
 import { InvoiceService, PoolInvoiceService } from "@/modules/invoices";
 import { PoolService } from "@/modules/pools";
+import { TrustScoreService } from "@/modules/trust-scores";
 
 export class TransactionService {
   static async createTransaction(ctx: Ctx, data: TransactionInput) {
@@ -48,6 +49,7 @@ export class TransactionService {
       amount: data.amount,
       currencyCode: invoice.currencyCode,
       status: requiresProof ? "awaiting_proof" : "pending_approval",
+      ...(!requiresProof ? { submittedAt: new Date() } : {}),
       ...(data.reference ? { reference: data.reference } : {}),
     });
 
@@ -145,6 +147,40 @@ export class TransactionService {
     const { data: updatedInvoice } = await InvoiceService.applyInvoiceRemittance(ctx, invoice.id, completed.id, completed.amount);
     if (!updatedInvoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_AMOUNT_EXCEEDS_BALANCE);
 
+    if (updatedInvoice.status === "paid") {
+      const { data: scoreRecord } = await TrustScoreService.getScoreRecord(ctx, invoice.invoiceData.poolSlot.id);
+      if (!scoreRecord) {
+        const { data: scoreTrackingEnabled } = await PoolService.getTrustScoringEnabled(ctx, invoice.invoiceData.pool);
+        if (scoreTrackingEnabled) {
+          throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Pool score record is missing");
+        }
+      }
+      if (
+        scoreRecord?.memberId === invoice.invoiceData.senderMember.id &&
+        scoreRecord.excludedTurn !== invoice.invoiceData.turnNumber
+      ) {
+        const { data: payments } = await TransactionRepo.getAll(
+          ctx,
+          { invoiceIds: [invoice.id], status: "completed", page: 1, limit: 100 },
+          { paginate: false }
+        );
+        if (
+          !payments.length ||
+          payments.some((payment) => !payment.submittedAt || Number.isNaN(new Date(payment.submittedAt).getTime()))
+        ) {
+          throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Payment submission time is missing");
+        }
+        const deadline = new Date(invoice.dueDate).getTime();
+        if (Number.isNaN(deadline)) throw new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Invoice due date is invalid");
+        await TrustScoreService.recordContribution(ctx, {
+          poolSlotId: invoice.invoiceData.poolSlot.id,
+          memberId: invoice.invoiceData.senderMember.id,
+          turn: invoice.invoiceData.turnNumber,
+          onTime: payments.every((payment) => !!payment.submittedAt && new Date(payment.submittedAt).getTime() <= deadline),
+        });
+      }
+    }
+
     const sanitizedTransaction = TransactionUtils.sanitize(completed);
     await BankAccountHistoryService.recordTransaction(ctx, sanitizedTransaction);
     return { data: sanitizedTransaction, message: resp.TRANSACTION_DECISION_SAVED };
@@ -176,6 +212,7 @@ export class TransactionService {
     const transaction = await TransactionRepo.updateByStatus(ctx, transactionId, "awaiting_proof", {
       proof,
       status: "pending_approval",
+      submittedAt: new Date(),
     });
     if (!transaction) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_PROOF_NOT_ALLOWED);
     return { data: TransactionUtils.sanitize(transaction), message: resp.TRANSACTION_PROOF_UPLOADED };

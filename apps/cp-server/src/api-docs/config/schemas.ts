@@ -14,6 +14,7 @@ import { AdminAppPricingPlanSchemas, WebAppPricingPlanSchemas } from "@/modules/
 import { AdminAppRoleSchemas } from "@/modules/roles/api/role.admin-schema";
 import { AdminAppSubscriptionSchemas, WebAppSubscriptionSchemas } from "@/modules/subscriptions/api/subscription.schema";
 import { WebAppTransactionSchemas } from "@/modules/transactions/api/transaction.schema";
+import { WebAppTrustScoreSchemas } from "@/modules/trust-scores/api/trust-score.schema";
 import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
 import { WebAppUserSchemas } from "@/modules/users/api/user.web-schema";
 import { AdminAppUtilsSchemas } from "@/modules/utils/api/utils.admin-schema";
@@ -40,6 +41,7 @@ export const webAppSchemas = {
   ...WebAppSubscriptionSchemas,
   ...WebAppUtilsSchemas,
   ...WebAppTransactionSchemas,
+  ...WebAppTrustScoreSchemas,
   ...WebAppWalletSchemas,
 };
 

@@ -82,6 +82,8 @@ On startup, the server ensures the default admin role and super admin exist.
 Set the super-admin address in [`admin.ts`](./apps/cp-server/src/config/admin.ts)
 before starting the server; a newly created account receives an onboarding email.
 
+Community role-protected routes and uploads require active membership.
+
 ### User wallet currencies
 
 The `USER_WALLET_CURRENCIES` constant in
@@ -94,6 +96,37 @@ currency does not affect existing wallets.
 New pool invoices and transactions receive immutable, unique `ref` values prefixed
 `PNV-` and `TXN-`, respectively. A transaction's existing `reference` remains a
 separate, user-supplied payment reference.
+
+### Contribution trust scores
+
+Starting a pool records a commitment for each slot. Each payable turn is worth
+the contribution amount converted to USD and divided by 100; the slot's own
+payout turn is excluded. A fully approved contribution earns its points only
+when all payment parts were submitted by the invoice deadline. Approval may
+occur later. Proof-based payments use the proof submission time. Fully approved
+late contributions are recorded in `missedTurns`; unpaid or partially paid
+contributions are not recorded there until fully approved. Previously scored
+records are not backfilled with missed turns.
+
+Scores are available at `GET /web-app/trust-scores/me` and, for members of the
+active community, `GET /web-app/trust-scores/members/:memberId`. Point totals
+are decimal strings; the score is null when there are no scored obligations.
+Existing pools are not backfilled. Newly imported started pools receive score
+records using the import's configured deadlines and the legacy submission
+dates; rerunning an already completed import does not backfill it.
+
+The rates in
+[`exchange-rates.ts`](./apps/cp-server/src/modules/trust-scores/common/exchange-rates.ts)
+are **test values, not current exchange rates**. Replace them before production
+use. Each pool's score records retain the rate used at start.
+
+### HTTP transactions
+
+Routes using `useApiCtx({ dbTransaction: true })` must return success through
+`getApiSuccessResponse` and use the shared HTTP error and input-validation
+handlers. These finalize the transaction before sending a response. The
+response finish and close handlers are cleanup fallbacks; directly sending a
+success response can send it before the transaction commits.
 
 ### Asset registry
 

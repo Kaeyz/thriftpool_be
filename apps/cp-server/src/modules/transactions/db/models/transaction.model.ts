@@ -19,6 +19,7 @@ const TransactionSchema: Schema = new Schema(
     proof: { type: Schema.Types.ObjectId, ref: ASSETS },
     reference: String,
     rejectionReason: String,
+    submittedAt: Date,
     completedAt: Date,
   },
   { timestamps: true, versionKey: false }

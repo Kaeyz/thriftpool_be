@@ -1,4 +1,5 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
+import { logTransactionError } from "@packages/runtime/http";
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { authenticateHttp, validateHttpCommunity } from "./http-headers";
@@ -42,22 +43,60 @@ export const useApiCtx = (config: CtxConfig) => {
         if (roleConfig?.community && authorizeCommunityRes) throw authorizeCommunityRes?.err;
       }
 
-      if (dbTransaction) {
+      if (dbTransaction && !req.ctx.session) {
         const session = await mongoose.startSession();
-        session.startTransaction();
-        req.ctx = { ...req.ctx, session };
-      }
-
-      res.on("finish", () => {
-        void (async () => {
-          const session = req.ctx?.session;
-          if (!session) return;
-          res.statusCode === 200 ? await session.commitTransaction() : await session.abortTransaction();
+        if (res.destroyed || res.writableEnded) {
           await session.endSession();
-        })();
-      });
+          return;
+        }
+        try {
+          session.startTransaction();
+        } catch (error) {
+          try {
+            await session.endSession();
+          } catch (cleanupError) {
+            logTransactionError(cleanupError);
+          }
+          throw error;
+        }
+        req.ctx = { ...req.ctx, session };
+        let finalization: Promise<void> | undefined;
+        const finishTransaction = (commit: boolean) => {
+          finalization ??= (async () => {
+            try {
+              if (commit) await session.commitTransaction();
+              else await session.abortTransaction();
+            } catch (error) {
+              if (commit && session.inTransaction()) {
+                try {
+                  await session.abortTransaction();
+                } catch (abortError) {
+                  logTransactionError(abortError);
+                }
+              }
+              throw error;
+            } finally {
+              await session.endSession();
+            }
+          })();
+          return finalization;
+        };
+        res.locals.finishDbTransaction = finishTransaction;
+        res.on("finish", () => {
+          if (!finalization) {
+            void finishTransaction(res.statusCode >= 200 && res.statusCode < 300).catch(logTransactionError);
+          }
+        });
+        res.on("close", () => {
+          if (!res.writableFinished && !finalization) void finishTransaction(false).catch(logTransactionError);
+        });
+      }
       next();
     } catch (err) {
+      if (res.destroyed || res.writableEnded) {
+        logTransactionError(err);
+        return;
+      }
       let response: AppError;
       response = new AppError(StatusCodes.INTERNAL_SERVER_ERROR, "Unknown error");
       if (err instanceof Error) response = new AppError(StatusCodes.INTERNAL_SERVER_ERROR, err.message);

@@ -1,4 +1,5 @@
 import { compareSync, hashSync } from "bcryptjs";
+import Decimal from "decimal.js";
 import { Types, type Connection } from "mongoose";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { migratePool } from "../migrate-pool";
@@ -66,6 +67,27 @@ function fakeConnection(initial: Store) {
           if (records(options).some((item) => matches(item, { _id: id }))) throw new Error("Duplicate ID");
           records(options).push({ ...doc, _id: id });
           return { insertedId: id };
+        },
+        async updateOne(
+          query: Doc,
+          update: { $inc: Record<string, Types.Decimal128>; $setOnInsert: Doc; $set: Doc },
+          options: { session: typeof session; upsert: boolean }
+        ) {
+          const items = records(options);
+          const index = items.findIndex((doc) => matches(doc, query));
+          const existing = items[index];
+          const doc = {
+            ...(existing ?? { ...query, ...update.$setOnInsert, _id: update.$setOnInsert._id ?? new Types.ObjectId() }),
+            ...update.$set,
+          };
+          for (const [key, increment] of Object.entries(update.$inc)) {
+            const previous = existing?.[key];
+            doc[key] = Types.Decimal128.fromString(
+              new Decimal(previous instanceof Types.Decimal128 ? previous.toString() : "0").plus(increment.toString()).toFixed()
+            );
+          }
+          if (index === -1) items.push(doc);
+          else items[index] = doc;
         },
         async findOneAndUpdate(
           query: Doc,
@@ -376,6 +398,12 @@ describe("standalone migration scripts", () => {
     );
     expect(target.records("transactions")).toHaveLength(1);
     const transaction = target.records("transactions")[0];
+    expect(transaction.submittedAt).toEqual(date);
+    expect(target.records("score_records")).toHaveLength(2);
+    expect(target.records("trust_scores")).toHaveLength(2);
+    expect(target.records("score_records")).toEqual(
+      expect.arrayContaining([expect.objectContaining({ user: targetB, awardedTurns: [], missedTurns: [] })])
+    );
     expect(transaction.proof).toBeInstanceOf(Types.ObjectId);
     expect(target.records("assets")).toEqual([
       expect.objectContaining({
@@ -396,6 +424,34 @@ describe("standalone migration scripts", () => {
     );
     expect(await migratePool(legacy.connection, target.connection, source)).toMatchObject({ alreadyMigrated: true });
     expect(target.records("pools")).toHaveLength(1);
+    expect(target.records("score_records")).toHaveLength(2);
+
+    const paidTarget = newTarget();
+    const payment = legacy.records("payments")[0];
+    payment.amount = "100";
+    await migratePool(legacy.connection, paidTarget.connection, source);
+    expect(paidTarget.records("score_records")).toEqual(
+      expect.arrayContaining([expect.objectContaining({ user: targetB, awardedTurns: [1] })])
+    );
+    expect(paidTarget.records("trust_scores")).toEqual(
+      expect.arrayContaining([expect.objectContaining({ user: targetB, totalEarnedScore: expect.any(Types.Decimal128) })])
+    );
+    const paidScore = paidTarget
+      .records("trust_scores")
+      .find((score) => score.user instanceof Types.ObjectId && targetB.equals(score.user));
+    expect(String(paidScore?.totalEarnedScore)).toBe("0.000666666667");
+
+    const lateTarget = newTarget();
+    payment.createdAt = new Date("2024-03-01T12:00:00Z");
+    payment.updatedAt = new Date("2024-03-02T12:00:00Z");
+    await migratePool(legacy.connection, lateTarget.connection, source);
+    expect(lateTarget.records("score_records")).toEqual(
+      expect.arrayContaining([expect.objectContaining({ user: targetB, awardedTurns: [], missedTurns: [1] })])
+    );
+    const lateScore = lateTarget
+      .records("trust_scores")
+      .find((score) => score.user instanceof Types.ObjectId && targetB.equals(score.user));
+    expect(String(lateScore?.totalEarnedScore)).toBe("0");
 
     const contribution = legacy.records("contributions")[0];
     contribution.amount = "200";
@@ -403,7 +459,6 @@ describe("standalone migration scripts", () => {
       "amount differs from the pool amount"
     );
     contribution.amount = "100";
-    const payment = legacy.records("payments")[0];
     payment.amount = "101";
     const failingTarget = newTarget();
     await expect(migratePool(legacy.connection, failingTarget.connection, source)).rejects.toThrow(

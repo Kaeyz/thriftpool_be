@@ -35,6 +35,7 @@ const PoolSchema: Schema = new Schema(
       unit: { type: String, enum: DeadLineUnitSchema.options },
     },
     status: { type: String, enum: PoolStatusSchema.options },
+    trustScoringEnabled: Boolean,
     poolMembers: [
       {
         member: { type: Schema.Types.ObjectId, ref: COMMUNITY_MEMBERS },

@@ -50,6 +50,7 @@ export const PoolSchema = z.object({
   poolAccountInfo: PoolAccountInfoSchema,
   poolMembers: z.array(PoolMemberSchema),
   status: PoolStatusSchema,
+  trustScoringEnabled: z.boolean().optional(),
   startDate: z.number(),
   endDate: z.number(),
   createdAt: z.number(),

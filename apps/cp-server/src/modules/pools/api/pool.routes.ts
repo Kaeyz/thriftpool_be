@@ -25,6 +25,7 @@ export const webAppPoolRouter = (rootPath: string, router: Router) => {
       authenticate: true,
       requireCommunity: true,
       roleConfig: { community: allCommunityAdmin },
+      dbTransaction: true,
     }),
     validateHttpInput(PoolParamsSchema, "params"),
     catchHttpError(PoolController.startPool)

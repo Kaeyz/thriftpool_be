@@ -1,9 +1,10 @@
-import { AccountType } from "@packages/core/enums";
+import { AccountType, type CurrencyCode } from "@packages/core/enums";
 import { generateUniqueRef } from "@packages/core/helpers";
 import { Types, type Connection } from "mongoose";
 import * as z from "zod";
 import { BankAccountUtils } from "../modules/bank-accounts/services/bank-account.utils";
 import { AccountDetailSchema } from "../modules/bank-accounts/zod/account-details.zod";
+import { calculatePoolPoints, ScoreDecimal } from "../modules/trust-scores/common/score.utils";
 import {
   amount,
   currencies,
@@ -71,6 +72,7 @@ type Slot = {
   id: Types.ObjectId;
   legacyUser: string;
   memberId: Types.ObjectId;
+  userId: Types.ObjectId;
   position: number;
   bankAccount?: Types.ObjectId;
 };
@@ -201,6 +203,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
     }
 
     const memberIds = new Map<string, Types.ObjectId>();
+    const mappedUsers = new Map<string, Types.ObjectId>();
     const destinationUsers = new Set<string>();
     const userIds = new Set([ownerId.toHexString(), ...pool.members.map((member) => member.user.toHexString())]);
     for (const legacyId of userIds) {
@@ -210,6 +213,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
         throw new Error("Multiple legacy users map to the same destination user in this pool");
       }
       destinationUsers.add(mapping.targetId.toHexString());
+      mappedUsers.set(legacyId, mapping.targetId);
       const user = await db.collection("users").findOne({ _id: mapping.targetId }, { session });
       if (!user) throw new Error(`Mapped user ${legacyId} does not exist`);
       const matches = await db
@@ -299,7 +303,9 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
         }
       }
       if (pool.poolState !== "initiated" && !bankAccount) throw new Error(`Missing bank account for legacy user ${legacyUser}`);
-      slots.push({ id: new Types.ObjectId(), legacyUser, memberId, position: member.position, bankAccount });
+      const userId = mappedUsers.get(legacyUser);
+      if (!userId) throw new Error("Slot user could not be resolved");
+      slots.push({ id: new Types.ObjectId(), legacyUser, memberId, userId, position: member.position, bankAccount });
     }
     const start = pool.poolStartDate;
     await db.collection("pools").insertOne(
@@ -322,6 +328,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
           role: legacyId === ownerId.toHexString() ? "owner" : "member",
         })),
         status: pool.poolState,
+        ...(pool.poolState !== "initiated" ? { trustScoringEnabled: true } : {}),
         ...(start ? { startDate: start, endDate: scheduledDate(start, pool.paymentInterval, pool.maxNoOfUsers) } : {}),
         createdAt: pool.createdAt,
         updatedAt: pool.updatedAt,
@@ -362,6 +369,8 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
       );
     }
 
+    const awardedTurns = new Map<string, number[]>();
+    const missedTurns = new Map<string, number[]>();
     for (const contribution of contributions) {
       const receiver = slots.find((slot) => slot.position === contribution.contributionNumber);
       if (!receiver?.bankAccount || !start)
@@ -410,6 +419,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
               amount: amount(payment.amount, "Payment amount"),
               currencyCode: currencies[pool.currency],
               status: completedAt ? "completed" : "pending_approval",
+              submittedAt: payment.createdAt,
               ...(proof ? { proof } : {}),
               ...(completedAt ? { completedAt } : {}),
               createdAt: payment.createdAt,
@@ -440,6 +450,12 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
         }
         const paid = approvedCents === invoiceCents;
         const approvedPayments = matching.filter((payment) => payment.status === "approved");
+        if (paid) {
+          const outcomes = approvedPayments.every((payment) => payment.createdAt <= dueDate) ? awardedTurns : missedTurns;
+          const turns = outcomes.get(sender.id.toHexString()) ?? [];
+          turns.push(contribution.contributionNumber);
+          outcomes.set(sender.id.toHexString(), turns);
+        }
         const paidAt = paid ? new Date(Math.max(...approvedPayments.map((payment) => payment.updatedAt.getTime()))) : undefined;
         await db.collection("invoices").insertOne(
           {
@@ -467,6 +483,45 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
             updatedAt: contribution.updatedAt,
           },
           { session }
+        );
+      }
+    }
+    if (pool.poolState !== "initiated") {
+      const points = calculatePoolPoints(poolAmount, currencies[pool.currency] as CurrencyCode, pool.maxNoOfUsers);
+      for (const slot of slots) {
+        const turns = awardedTurns.get(slot.id.toHexString()) ?? [];
+        await db.collection("score_records").insertOne(
+          {
+            _id: slot.id,
+            user: slot.userId,
+            member: slot.memberId,
+            pool: newPoolId,
+            poolSlot: slot.id,
+            currencyCode: currencies[pool.currency],
+            baseCurrency: points.baseCurrency,
+            exchangeRate: points.rate,
+            weightPerContribution: Types.Decimal128.fromString(points.weight),
+            totalAchievableScore: Types.Decimal128.fromString(points.achievable),
+            totalTurns: pool.maxNoOfUsers,
+            excludedTurn: slot.position,
+            awardedTurns: turns,
+            missedTurns: missedTurns.get(slot.id.toHexString()) ?? [],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          { session }
+        );
+        await db.collection("trust_scores").updateOne(
+          { user: slot.userId },
+          {
+            $inc: {
+              totalAchievableScore: Types.Decimal128.fromString(points.achievable),
+              totalEarnedScore: Types.Decimal128.fromString(new ScoreDecimal(points.weight).mul(turns.length).toFixed()),
+            },
+            $setOnInsert: { _id: slot.userId, createdAt: new Date() },
+            $set: { updatedAt: new Date() },
+          },
+          { session, upsert: true }
         );
       }
     }

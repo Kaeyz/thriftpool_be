@@ -2,6 +2,7 @@ import { AppError, StatusCodes } from "@packages/core/res-config";
 import { formatZodErrors } from "@packages/core/validation";
 import type { NextFunction, Response, Request } from "express";
 import * as z from "zod";
+import { sendHttpError } from "./http-res-handler";
 
 type Source = "body" | "query" | "params";
 
@@ -24,8 +25,9 @@ export const validateHttpInput = <TSchema extends z.ZodSchema<unknown>>(schema: 
     } catch (error) {
       if (error instanceof z.ZodError) {
         const response = new AppError(StatusCodes.INVALID_INPUT, getErrorResponse(source), formatZodErrors(error));
-        return res.status(response.errorCode).json(response);
+        return sendHttpError(res, response);
       }
+      next(error);
     }
   }) as unknown as NextFunction;
 };

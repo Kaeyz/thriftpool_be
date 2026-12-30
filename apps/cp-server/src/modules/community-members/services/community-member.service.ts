@@ -43,6 +43,11 @@ export class CommunityMemberService {
     return { data: member ? CommunityMemberUtils.sanitize(member) : null };
   }
 
+  static async getActiveCommunityMemberById(ctx: Ctx, communityId: string, memberId: string) {
+    const member = await CommunityMemberRepo.getActiveByIdInCommunity(ctx, communityId, memberId);
+    return { data: member ? CommunityMemberUtils.sanitize(member) : null, message: resp.COMMUNITY_MEMBERS_RETRIEVED };
+  }
+
   static async getCommunityMemberByUserId(
     ctx: Ctx,
     query: { communityId: string; userId: string },

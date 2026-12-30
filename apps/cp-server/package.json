@@ -39,6 +39,7 @@
     "@packages/runtime": "workspace:*",
     "bcryptjs": "catalog:",
     "cloudinary": "^2.9.0",
+    "decimal.js": "^10.6.0",
     "express-basic-auth": "catalog:",
     "express-rate-limit": "catalog:",
     "geoip-lite": "^2.0.0",

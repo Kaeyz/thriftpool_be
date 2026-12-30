@@ -26,6 +26,7 @@ export const TransactionSchema = z.object({
   proof: AssetReferenceSchema.nullish(),
   reference: z.string().optional(),
   rejectionReason: z.string().optional(),
+  submittedAt: z.iso.datetime().optional(),
   completedAt: z.iso.datetime().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

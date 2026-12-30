@@ -15,6 +15,7 @@ import { webAppPoolRouter } from "@/modules/pools/api/pool.routes";
 import { webAppPricingPlanRouter } from "@/modules/pricing-plans/api/pricing-plan.route";
 import { webAppSubscriptionRouter } from "@/modules/subscriptions/api/subscription.routes";
 import { webAppTransactionRouter } from "@/modules/transactions/api/transaction.routes";
+import { webAppTrustScoreRouter } from "@/modules/trust-scores/api/trust-score.routes";
 import { webAppUserRouter } from "@/modules/users/api/user.routes";
 import { webAppUtilsRouter } from "@/modules/utils/api/utils.routes";
 import { webAppWalletRouter } from "@/modules/wallets/api/wallet.routes";
@@ -46,6 +47,7 @@ export const setupWebAppRoutes = (router: Router) => {
   router = webAppPoolSlotRouter(rootPath, router);
   router = webAppInvoiceRouter(rootPath, router);
   router = webAppTransactionRouter(rootPath, router);
+  router = webAppTrustScoreRouter(rootPath, router);
   router = webAppUtilsRouter(rootPath, router);
   router = webAppWalletRouter(rootPath, router);
 

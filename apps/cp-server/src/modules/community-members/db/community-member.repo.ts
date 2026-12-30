@@ -25,6 +25,10 @@ export class CommunityMemberRepo {
     return CommunityMember.findById(id, {}, { session: ctx?.session });
   }
 
+  static getActiveByIdInCommunity(ctx: Ctx, communityId: string, memberId: string): Promise<CommunityMemberDoc | null> {
+    return CommunityMember.findOne({ _id: memberId, community: communityId, status: "active" }, {}, { session: ctx.session });
+  }
+
   static async getAll(ctx: Ctx, query: GetCommunityMembersQuery, options: GetAllOptions = {}) {
     const { sortKey, sortDir, role, communityId, userId, status } = query;
 

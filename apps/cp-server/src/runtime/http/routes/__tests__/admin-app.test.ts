@@ -21,6 +21,7 @@ import { PricingPlanApiService } from "@/modules/pricing-plans/services/pricing-
 import { RoleService } from "@/modules/roles";
 import { AdminAppSubscriptionSchemas, WebAppSubscriptionSchemas } from "@/modules/subscriptions/api/subscription.schema";
 import { SubscriptionService } from "@/modules/subscriptions/services/subscription.service";
+import { TrustScoreService } from "@/modules/trust-scores";
 import { AdminAccountService, UserService } from "@/modules/users";
 import { AdminAppUserSchemas } from "@/modules/users/api/user.admin-schema";
 import { UserRepo } from "@/modules/users/db/user.repo";
@@ -140,8 +141,8 @@ describe("admin app routing", () => {
       return req.ctx;
     });
     vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId")
-      .mockResolvedValueOnce({ data: { role: "owner" } } as never)
-      .mockResolvedValueOnce({ data: { role: "member" } } as never);
+      .mockResolvedValueOnce({ data: { role: "owner", status: "active" } } as never)
+      .mockResolvedValueOnce({ data: { role: "member", status: "active" } } as never);
     const subscribe = vi.spyOn(SubscriptionService, "createSubscriptionForCurrentCommunity").mockResolvedValue({
       data: {} as never,
       message: "Subscription created",
@@ -180,12 +181,13 @@ describe("admin app routing", () => {
       req.ctx.loggedInUser = user as never;
       return user as never;
     });
+
     vi.mocked(validateHttpCommunity).mockImplementation(async (req) => {
       req.ctx.community = { id: "community-1" } as never;
       return req.ctx;
     });
     vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId").mockResolvedValue({
-      data: { id: "member-1", role: "member" },
+      data: { id: "member-1", role: "member", status: "active" },
       message: "Retrieved",
     } as never);
     const getInvoices = vi.spyOn(InvoiceService, "getInvoices").mockResolvedValue({
@@ -195,11 +197,58 @@ describe("admin app routing", () => {
     const response = await request("/web-app/invoices?page=2&limit=5&turnNumber=3&type=pool");
     expect(response.status).toBe(200);
     expect(getInvoices).toHaveBeenCalledWith(
-      expect.objectContaining({ community: { id: "community-1" }, communityMember: { id: "member-1", role: "member" } }),
+      expect.objectContaining({
+        community: { id: "community-1" },
+        communityMember: { id: "member-1", role: "member", status: "active" },
+      }),
       expect.objectContaining({ page: 2, limit: 5, turnNumber: 3, type: "pool" })
     );
     expect((await request("/web-app/invoices?turnNumber=0")).status).toBe(422);
     expect(getInvoices).toHaveBeenCalledOnce();
+  });
+
+  it("limits member trust scores to the active community", async () => {
+    vi.mocked(authenticateHttp).mockImplementation(async (req) => {
+      const user = { id: "user-1", userType: "user", roles: [] };
+      req.ctx.loggedInUser = user as never;
+      return user as never;
+    });
+    vi.mocked(validateHttpCommunity).mockImplementation(async (req) => {
+      req.ctx.community = { id: "community-1" } as never;
+      return req.ctx;
+    });
+    const viewer = vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId").mockResolvedValue({
+      data: { id: "member-1", role: "member", status: "active" },
+      message: "Retrieved",
+    } as never);
+    const getMember = vi.spyOn(CommunityMemberService, "getActiveCommunityMemberById").mockResolvedValue({
+      data: { user: { id: "target-user" } },
+      message: "Retrieved",
+    } as never);
+    const getScore = vi.spyOn(TrustScoreService, "getUserScore").mockResolvedValue({
+      data: { totalAchievableScore: "140", totalEarnedScore: "40", trustScore: 2.86 },
+      message: "Trust score retrieved",
+    });
+    const path = "/web-app/trust-scores/members/507f1f77bcf86cd799439012";
+    expect((await request(path)).status).toBe(200);
+    expect(getScore).toHaveBeenCalledWith(expect.anything(), "target-user");
+    expect(getMember).toHaveBeenCalledWith(expect.anything(), "community-1", "507f1f77bcf86cd799439012");
+
+    getMember.mockResolvedValue({ data: null, message: "Retrieved" });
+    expect((await request(path)).status).toBe(404);
+    expect(getScore).toHaveBeenCalledOnce();
+
+    getMember.mockResolvedValue({
+      data: { user: { id: "target-user" } },
+      message: "Retrieved",
+    } as never);
+    viewer.mockResolvedValue({
+      data: { id: "member-1", role: "member", status: "removed" },
+      message: "Retrieved",
+    } as never);
+    expect((await request(path)).status).toBe(403);
+    expect(getScore).toHaveBeenCalledOnce();
+    expect(getMember).toHaveBeenCalledTimes(2);
   });
 
   it("scopes notification lists to the authenticated user and application", async () => {
@@ -486,8 +535,8 @@ describe("admin app routing", () => {
       return req.ctx;
     });
     vi.spyOn(CommunityMemberService, "getCommunityMemberByUserId")
-      .mockResolvedValueOnce({ data: { role: "owner" } } as never)
-      .mockResolvedValueOnce({ data: { role: "admin" } } as never);
+      .mockResolvedValueOnce({ data: { role: "owner", status: "active" } } as never)
+      .mockResolvedValueOnce({ data: { role: "admin", status: "active" } } as never);
     const list = vi.spyOn(WalletRepo, "getAll").mockResolvedValue({ data: [], count: 0, page: 1, limit: 10 });
     const path =
       "/web-app/wallets/community?type=platform&communityId=507f1f77bcf86cd799439011&userId=507f1f77bcf86cd799439012&currency=NGN&search=kyc";

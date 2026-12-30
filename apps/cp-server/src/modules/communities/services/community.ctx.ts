@@ -37,6 +37,11 @@ export const validateCommunityRole = async (ctx: Ctx, roles: string[]) => {
     res = { isAuthorized: false, err };
   }
 
+  if (member && member.status !== "active") {
+    const err = new AppError(StatusCodes.UNAUTHORIZED, "Active community membership is required");
+    return { isAuthorized: false, err };
+  }
+
   if (member) ctx.communityMember = member;
   if (member && !roles.includes(member.role)) {
     const err = new AppError(StatusCodes.UNAUTHORIZED, "User not authorized for operation");

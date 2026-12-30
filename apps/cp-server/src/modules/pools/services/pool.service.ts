@@ -12,8 +12,15 @@ import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { CommunityMemberService } from "@/modules/community-members";
 import { PoolInvoiceService } from "@/modules/invoices";
 import type { PoolInvoiceCreateInput } from "@/modules/invoices/common/invoice.dto";
+import { TrustScoreService } from "@/modules/trust-scores";
 
 export class PoolService {
+  static async getTrustScoringEnabled(ctx: Ctx, poolId: string) {
+    const pool = await PoolRepo.getById(ctx, poolId);
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    return { data: pool.trustScoringEnabled === true, message: resp.pool_retrieved };
+  }
+
   static async getCommunityPoolIds(ctx: Ctx): Promise<{ data: string[]; message: string }> {
     const communityId = ctx.community?.id || "";
     const data = await PoolRepo.getIdsByCommunity(ctx, communityId);
@@ -184,8 +191,21 @@ export class PoolService {
     }
 
     await PoolInvoiceService.createPoolStartInvoices(ctx, invoices);
+    await TrustScoreService.recordPoolStart(ctx, {
+      poolId: pool.id,
+      amount: pool.amount,
+      currencyCode: pool.currencyCode as CurrencyCode,
+      totalTurns: pool.noOfSlots,
+      slots: plan.scheduledSlots.map(({ slot }) => ({
+        id: slot.id,
+        memberId: slot.slotOwner.member.id,
+        userId: slot.slotOwner.member.user.id,
+        position: slot.position,
+      })),
+    });
     const updatedPool = await PoolRepo.update(ctx, id, {
       status: "ongoing",
+      trustScoringEnabled: true,
       startDate: plan.startDate.getTime(),
       endDate: plan.endDate.getTime(),
     });
