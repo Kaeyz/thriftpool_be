@@ -52,7 +52,7 @@ jobs:
       - name: Set env on Railway
         run: |
           variables=(
-            "APP_ENV=test"
+            "APP_ENV=prod"
             "DEBUG_MODE=true"
             "HOST=https://cp-api.thriftpool.com"
             "WEB_APP_BASE_URL=https://thriftpool.com"
