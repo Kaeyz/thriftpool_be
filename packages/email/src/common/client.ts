@@ -20,6 +20,7 @@ export type SendEmailResponse =
 
 export type EmailConfig = {
   apiKey: string;
+  from: string;
   appEnv: AppEnv;
   discordService: DiscordService;
 };
@@ -38,7 +39,7 @@ export const sendMail = async (payload: MailData, config: EmailConfig): Promise<
     }
     const client = getEmailClient(config.apiKey);
     const { data: mailRes, error } = await client.emails.send({
-      from: "thriftpool@clearerangle.com",
+      from: "Thriftpool <" + config.from + ">",
       to,
       subject,
       html,
