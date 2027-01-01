@@ -1,1 +1,1 @@
-export const SUPER_ADMIN_EMAIL = "admin@thriftpool.com";
+export const SUPER_ADMIN_EMAIL = "kolagbele@gmail.com";
