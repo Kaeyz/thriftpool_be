@@ -28,7 +28,7 @@ describe("assertPlanLimit", () => {
   it.each([
     ["noOfMembers", 14, 15],
     ["noOfActivePools", 0, 1],
-    ["noOfPoolSlots", 6, 7],
+    ["noOfPoolSlots", 14, 15],
     ["noOfWallets", 0, 1],
   ] as const)("uses the free-plan default for %s", (feature, allowedCount, limit) => {
     expect(() => assertPlanLimit(freePlanCtx, feature, allowedCount)).not.toThrow();

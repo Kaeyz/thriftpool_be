@@ -11,13 +11,15 @@ describe("pricing plan feature schemas", () => {
       name: "Active pools per community",
       description: "Maximum number of active pools allowed in each community",
     });
+    expect(pricingFeaturesOptions.find(({ key }) => key === "noOfPoolSlots")?.default).toBe(15);
+    expect(FeatureConfigSchema.parse({ key: "noOfPoolSlots", type: "number", name: "Slots", description: "" }).default).toBe(15);
   });
 
   it("applies defaults for new limits when parsing existing plan feature values", () => {
     expect(PricingFeatureSchema.parse({})).toEqual({
       noOfMembers: 15,
       noOfActivePools: 1,
-      noOfPoolSlots: 7,
+      noOfPoolSlots: 15,
       noOfWallets: 1,
     });
   });

@@ -21,7 +21,7 @@ export const pricingFeaturesOptions: FeatureConfig[] = [
   {
     name: "Slots per pool",
     key: "noOfPoolSlots",
-    default: 7,
+    default: 15,
     description: "Maximum number of member slots allowed in each pool",
     type: "number",
   },
