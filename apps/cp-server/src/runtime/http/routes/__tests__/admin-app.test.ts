@@ -87,6 +87,7 @@ describe("admin app routing", () => {
         "/users/all-admins": expect.objectContaining({ get: expect.any(Object) }),
         "/users/all-users": expect.objectContaining({ get: expect.any(Object) }),
         "/users": expect.objectContaining({ post: expect.any(Object) }),
+        "/users/{id}": expect.objectContaining({ delete: expect.any(Object) }),
         "/pricing-plans": expect.objectContaining({ get: expect.any(Object), post: expect.any(Object) }),
         "/subscriptions": expect.objectContaining({ get: expect.any(Object), post: expect.any(Object) }),
         "/utils/schema": expect.any(Object),
@@ -674,6 +675,9 @@ describe("admin app routing", () => {
     const suspend = vi.spyOn(AdminAccountService, "suspendUser").mockResolvedValue({ data: {} as never, message: "Suspended" });
     const activate = vi.spyOn(AdminAccountService, "activateUser").mockResolvedValue({ data: {} as never, message: "Activated" });
     const resend = vi.spyOn(AdminAccountService, "resendAdminInvite").mockResolvedValue({ data: {} as never, message: "Sent" });
+    const deleteUnverified = vi
+      .spyOn(AdminAccountService, "deleteUnverifiedUser")
+      .mockResolvedValue({ data: null, message: "Deleted" });
     const roles = vi.spyOn(AdminAccountService, "setUserRoles").mockResolvedValue({ data: {} as never, message: "Updated" });
     const invite = vi.spyOn(AdminAccountService, "inviteAdmin").mockResolvedValue({ data: {} as never, message: "Sent" });
     const photo = vi.spyOn(UserService, "removeMyPicture").mockResolvedValue({ data: {} as never, message: "Removed" });
@@ -691,6 +695,10 @@ describe("admin app routing", () => {
     expect(suspend).toHaveBeenCalledOnce();
     expect(activate).toHaveBeenCalledOnce();
     expect(resend).toHaveBeenCalledOnce();
+    expect((await request(`/admin-app/users/${userId}`, { method: "DELETE", headers: view })).status).toBe(403);
+    expect((await request("/admin-app/users/invalid", { method: "DELETE", headers: manage })).status).toBe(422);
+    expect((await request(`/admin-app/users/${userId}`, { method: "DELETE", headers: manage })).status).toBe(200);
+    expect(deleteUnverified).toHaveBeenCalledWith(expect.anything(), userId);
     const jsonHeaders = { ...manage, "content-type": "application/json" };
     const roleIds = ["507f1f77bcf86cd799439011"];
     expect(

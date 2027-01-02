@@ -11,6 +11,12 @@ export const adminAppUserRouter = (rootPath: string, router: Router) => {
   webAppUserRouter(rootPath, router);
 
   router.delete(`${baseRoute}/profile-photo`, useApiCtx({ authenticate: true }), catchHttpError(UserController.removeMyPicture));
+  router.delete(
+    `${baseRoute}/:id`,
+    useApiCtx({ authenticate: true, roleConfig: { admin: [generalAdminPermissionCodes.manageUsers] } }),
+    validateHttpInput(UserParamsSchema, "params"),
+    catchHttpError(UserController.deleteUnverifiedUser)
+  );
   router.put(
     `${baseRoute}/:id/set-roles`,
     useApiCtx({ authenticate: true, roleConfig: { admin: [generalAdminPermissionCodes.manageUsers] } }),

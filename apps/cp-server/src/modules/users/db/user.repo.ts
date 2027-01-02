@@ -70,4 +70,8 @@ export class UserRepo {
   static update(ctx: Ctx, id: string, data: IUserInput): Promise<UserDoc | null> {
     return User.findByIdAndUpdate<UserDoc>(id, data, { new: true, session: ctx?.session });
   }
+
+  static deleteUnverified(ctx: Ctx, id: string): Promise<UserDoc | null> {
+    return User.findOneAndDelete<UserDoc>({ _id: id, "email.isVerified": false }, { session: ctx?.session });
+  }
 }

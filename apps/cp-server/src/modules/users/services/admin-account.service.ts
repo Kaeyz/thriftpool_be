@@ -95,6 +95,18 @@ export class AdminAccountService {
     return { data: UserUtils.sanitize(user), message: resp.INVITE_SENT };
   }
 
+  static async deleteUnverifiedUser(ctx: Ctx, userId: string) {
+    const user = await UserRepo.getById(ctx, userId);
+    if (!user) throw new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND);
+    if (user.email.isVerified) throw new AppError(StatusCodes.BAD_REQUEST, resp.USER_ACCOUNT_ALREADY_VERIFIED);
+    if (user.userType === UserTypeSchema.enum.admin) validateIsSuperAdmin(ctx, user.roles);
+
+    const deletedUser = await UserRepo.deleteUnverified(ctx, userId);
+    if (!deletedUser) throw new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND);
+
+    return { data: null, message: resp.USER_DELETED };
+  }
+
   static async getAdmins(ctx: Ctx, query: GetUsersQuery) {
     const data = await UserRepo.getAll(ctx, { ...query, userType: UserTypeSchema.enum.admin });
     return { data, message: resp.ADMINS_RETRIEVED };

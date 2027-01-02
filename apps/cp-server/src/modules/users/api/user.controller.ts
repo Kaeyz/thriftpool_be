@@ -46,6 +46,10 @@ export class UserController {
     return getApiSuccessResponse(res, await AdminAccountService.resendAdminInvite(req.ctx, req.params.id as string));
   }
 
+  static async deleteUnverifiedUser(req: Request, res: Response) {
+    return getApiSuccessResponse(res, await AdminAccountService.deleteUnverifiedUser(req.ctx, req.params.id as string));
+  }
+
   static async setUserRoles(req: Request, res: Response) {
     return getApiSuccessResponse(res, await AdminAccountService.setUserRoles(req.ctx, req.params.id as string, req.body));
   }

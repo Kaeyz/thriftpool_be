@@ -181,6 +181,52 @@ describe("AdminAccountService", () => {
     });
   });
 
+  it("deletes unverified users", async () => {
+    vi.mocked(UserRepo.getById).mockResolvedValueOnce(mockUser({ userType: "user" }));
+    vi.mocked(UserRepo.deleteUnverified).mockResolvedValueOnce(mockUser({ userType: "user" }));
+
+    await expect(AdminAccountService.deleteUnverifiedUser(ctx, "user-id")).resolves.toEqual({
+      data: null,
+      message: resp.USER_DELETED,
+    });
+    expect(UserRepo.deleteUnverified).toHaveBeenCalledWith(ctx, "user-id");
+  });
+
+  it("does not delete verified or missing users", async () => {
+    vi.mocked(UserRepo.getById).mockResolvedValueOnce(mockUser({ email: { address: "admin@example.com", isVerified: true } }));
+    await expectAppError(
+      () => AdminAccountService.deleteUnverifiedUser(ctx, "user-id"),
+      new AppError(StatusCodes.BAD_REQUEST, resp.USER_ACCOUNT_ALREADY_VERIFIED)
+    );
+    expect(UserRepo.deleteUnverified).not.toHaveBeenCalled();
+
+    vi.mocked(UserRepo.getById).mockResolvedValueOnce(null);
+    await expectAppError(
+      () => AdminAccountService.deleteUnverifiedUser(ctx, "missing-id"),
+      new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND)
+    );
+  });
+
+  it("reports when an unverified user cannot be deleted", async () => {
+    vi.mocked(UserRepo.getById).mockResolvedValueOnce(mockUser({ userType: "user" }));
+    vi.mocked(UserRepo.deleteUnverified).mockResolvedValueOnce(null);
+
+    await expectAppError(
+      () => AdminAccountService.deleteUnverifiedUser(ctx, "user-id"),
+      new AppError(StatusCodes.NOT_FOUND, resp.USER_NOT_FOUND)
+    );
+  });
+
+  it("protects unverified super-admins from deletion by non-super-admins", async () => {
+    const adminCtx: Ctx = { requestSource: "admin-app", loggedInUser: { roles: [] } as never };
+    vi.mocked(UserRepo.getById).mockResolvedValueOnce(mockUser({ roles: [{ permissions: ["sys:adm:*"] }] as never }));
+
+    await expect(AdminAccountService.deleteUnverifiedUser(adminCtx, "user-id")).rejects.toMatchObject({
+      errorCode: StatusCodes.UNAUTHORIZED,
+    });
+    expect(UserRepo.deleteUnverified).not.toHaveBeenCalled();
+  });
+
   it("scopes admin lists regardless of the supplied user type", async () => {
     const page = { data: [], count: 0, page: 1, limit: 10 };
     vi.mocked(UserRepo.getAll).mockResolvedValueOnce(page);

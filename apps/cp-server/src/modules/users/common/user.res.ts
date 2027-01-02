@@ -11,6 +11,7 @@ export const EMAIL_UPDATED = "User email updated";
 export const NOTIFICATION_PREFERENCE_UPDATED = "Notification preference updated";
 export const PROFILE_PHOTO_REMOVED = "Profile photo removed";
 export const USER_ROLES_UPDATED = "User roles updated";
+export const USER_DELETED = "User deleted";
 export const ADMINS_RETRIEVED = "Admins retrieved";
 export const USERS_RETRIEVED = "Users retrieved";
 
@@ -22,6 +23,7 @@ export const USER_NOT_AUTHORIZED = "User not authorized";
 export const USER_WITH_PHONE_NO_EXIST = "User with phone number exist";
 export const USER_WITH_EMAIL_NOT_FOUND = "User with email not found";
 export const USER_NOT_FOUND = "User not found";
+export const USER_ACCOUNT_ALREADY_VERIFIED = "Cannot delete a verified user account";
 export const INVALID_TOKEN = "Token is invalid or expired.";
 export const USER_ACCOUNT_NOT_SUSPENDED = "User account not suspended";
 export const AUTHENTICATION_FAILED = "Authentication failed";

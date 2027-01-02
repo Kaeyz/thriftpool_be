@@ -174,6 +174,22 @@
 
 /**
  * @swagger
+ * /users/{id}:
+ *   delete:
+ *     tags: [Users]
+ *     summary: Delete an unverified user (requires manage users permission)
+ *     description: Deletes the account only if its email address has not been verified.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *     security:
+ *       - AuthToken: []
+ *     responses:
+ *       200:
+ *         description: User deleted
+ */
+
+/**
+ * @swagger
  * /users/all-users:
  *   get:
  *     tags: [Users]
