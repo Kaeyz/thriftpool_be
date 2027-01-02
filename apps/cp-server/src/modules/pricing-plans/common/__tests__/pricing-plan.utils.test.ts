@@ -9,9 +9,9 @@ describe("PricingPlanUtils.sanitize", () => {
       key: "basic",
       description: "Basic plan",
       features: {
-        noOfMembers: 25,
-        noOfPools: 3,
-        noOfPoolSlots: 10,
+        noOfMembers: 15,
+        noOfActivePools: 1,
+        noOfPoolSlots: 7,
       },
       defaultDurationInMonths: 1,
       type: "general",

@@ -9,9 +9,9 @@ export const mockedDbPricingPlan = {
   type: "general",
   defaultDurationInMonths: 3,
   features: {
-    noOfMembers: 25,
-    noOfPools: 3,
-    noOfPoolSlots: 10,
+    noOfMembers: 15,
+    noOfActivePools: 1,
+    noOfPoolSlots: 7,
     noOfWallets: 1,
   },
   priceOptions: {

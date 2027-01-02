@@ -7,13 +7,17 @@ describe("pricing plan feature schemas", () => {
     for (const option of pricingFeaturesOptions) {
       expect(FeatureConfigSchema.safeParse(option).success).toBe(true);
     }
+    expect(pricingFeaturesOptions.find(({ key }) => key === "noOfActivePools")).toMatchObject({
+      name: "Active pools per community",
+      description: "Maximum number of active pools allowed in each community",
+    });
   });
 
   it("applies defaults for new limits when parsing existing plan feature values", () => {
     expect(PricingFeatureSchema.parse({})).toEqual({
-      noOfMembers: 25,
-      noOfPools: 3,
-      noOfPoolSlots: 10,
+      noOfMembers: 15,
+      noOfActivePools: 1,
+      noOfPoolSlots: 7,
       noOfWallets: 1,
     });
   });

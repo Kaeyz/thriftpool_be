@@ -54,6 +54,31 @@ describe("pool currency", () => {
     expect(PoolRepo.create).toHaveBeenCalledWith(ctx, expect.objectContaining({ currencyCode }));
   });
 
+  it("counts only ongoing pools against the community limit", async () => {
+    vi.mocked(PoolRepo.getAll).mockResolvedValueOnce({ data: [], count: 1, page: 1, limit: 1 });
+
+    await expect(PoolService.createPool(ctx, input)).rejects.toThrow("Plan limit reached for noOfActivePools");
+
+    expect(PoolRepo.getAll).toHaveBeenCalledOnce();
+    expect(PoolRepo.getAll).toHaveBeenCalledWith(ctx, {
+      communityId: community.id,
+      status: "ongoing",
+      page: 1,
+      limit: 1,
+    });
+    expect(PoolRepo.create).not.toHaveBeenCalled();
+  });
+
+  it("does not count initiated or completed pools toward the community limit", async () => {
+    vi.mocked(PoolRepo.getAll).mockResolvedValueOnce({ data: [], count: 0, page: 1, limit: 1 });
+
+    await PoolService.createPool(ctx, input);
+
+    expect(PoolRepo.getAll).toHaveBeenCalledOnce();
+    expect(PoolRepo.getAll).toHaveBeenCalledWith(ctx, expect.objectContaining({ status: "ongoing" }));
+    expect(PoolRepo.create).toHaveBeenCalledOnce();
+  });
+
   it("rejects an unsupported currency before creating a pool", async () => {
     await expect(PoolService.createPool(ctx, { ...input, currencyCode: CurrencyCode.EUR })).rejects.toThrow(
       "Currency is not supported by this community"

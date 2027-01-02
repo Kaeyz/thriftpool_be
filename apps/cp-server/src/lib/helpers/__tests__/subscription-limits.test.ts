@@ -26,9 +26,9 @@ const freePlanCtx: Ctx = { requestSource: "web-app", community: freeCommunity };
 
 describe("assertPlanLimit", () => {
   it.each([
-    ["noOfMembers", 24, 25],
-    ["noOfPools", 2, 3],
-    ["noOfPoolSlots", 9, 10],
+    ["noOfMembers", 14, 15],
+    ["noOfActivePools", 0, 1],
+    ["noOfPoolSlots", 6, 7],
     ["noOfWallets", 0, 1],
   ] as const)("uses the free-plan default for %s", (feature, allowedCount, limit) => {
     expect(() => assertPlanLimit(freePlanCtx, feature, allowedCount)).not.toThrow();
@@ -56,7 +56,7 @@ describe("assertPlanLimit", () => {
           name: "Custom",
           key: "custom",
           description: "",
-          features: { noOfMembers: 2, noOfPools: 2, noOfPoolSlots: 2 },
+          features: { noOfMembers: 2, noOfActivePools: 2, noOfPoolSlots: 2 },
           defaultDurationInMonths: 1,
           type: "custom",
           isDefaultPlan: false,
@@ -68,7 +68,7 @@ describe("assertPlanLimit", () => {
         startDate: "2026-01-01",
         endDate: "2026-02-01",
         status: "active",
-        planFeatures: { noOfMembers: 2, noOfPools: 2, noOfPoolSlots: 2 },
+        planFeatures: { noOfMembers: 2, noOfActivePools: 2, noOfPoolSlots: 2 },
         autoRenew: false,
       },
     });

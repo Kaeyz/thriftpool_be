@@ -24,9 +24,9 @@ const makeDoc = (overrides: Record<string, unknown> = {}) => {
     key: "basic_plan",
     description: "A basic plan",
     features: {
-      noOfMembers: 25,
-      noOfPools: 3,
-      noOfPoolSlots: 10,
+      noOfMembers: 15,
+      noOfActivePools: 1,
+      noOfPoolSlots: 7,
     },
     defaultDurationInMonths: 1,
     type: "general",

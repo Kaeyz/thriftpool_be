@@ -6,7 +6,7 @@ import { PoolInvoiceService } from "@/modules/invoices";
 import { TrustScoreService } from "@/modules/trust-scores";
 
 vi.mock("../../db/repo/pool.repo", () => ({
-  PoolRepo: { getByIdInCommunity: vi.fn(), update: vi.fn() },
+  PoolRepo: { getAll: vi.fn(), getByIdInCommunity: vi.fn(), update: vi.fn() },
 }));
 vi.mock("../../db/repo/pool-slot.repo", () => ({
   PoolSlotRepo: { getAll: vi.fn(), update: vi.fn() },
@@ -17,7 +17,10 @@ vi.mock("@/modules/community-members", () => ({ CommunityMemberService: {} }));
 vi.mock("@/modules/trust-scores", () => ({ TrustScoreService: { recordPoolStart: vi.fn() } }));
 
 describe("pool start scoring", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(PoolRepo.getAll).mockResolvedValue({ data: [], count: 0, page: 1, limit: 1 });
+  });
 
   it("records commitments for approved slots when the pool starts", async () => {
     const pool = {
@@ -37,7 +40,11 @@ describe("pool start scoring", () => {
       slotOwner: { status: "approved", member: { id: `member-${position}`, user: { id: `user-${position}` } } },
       paymentInfo: { accountType: "bank_account", bankAccount: { id: `bank-${position}` } },
     }));
-    const ctx = { community: { id: "community-1" }, communityMember: { id: "member-1" }, session: {} } as never;
+    const ctx = {
+      community: { id: "community-1", planType: "free" },
+      communityMember: { id: "member-1" },
+      session: {},
+    } as never;
     vi.mocked(PoolRepo.getByIdInCommunity).mockResolvedValue(pool as never);
     vi.mocked(PoolSlotRepo.getAll).mockResolvedValue({ data: slots, count: 2, page: 1, limit: 2 } as never);
     vi.mocked(PoolSlotRepo.update).mockResolvedValue({} as never);
@@ -58,5 +65,33 @@ describe("pool start scoring", () => {
       })
     );
     expect(PoolRepo.update).toHaveBeenCalledWith(ctx, "pool-1", expect.objectContaining({ trustScoringEnabled: true }));
+    expect(PoolRepo.getAll).toHaveBeenCalledWith(ctx, {
+      communityId: "community-1",
+      status: "ongoing",
+      page: 1,
+      limit: 1,
+    });
+  });
+
+  it("prevents starting a pool when the community has reached its ongoing-pool limit", async () => {
+    const pool = {
+      id: "pool-1",
+      status: "initiated",
+      noOfSlots: 2,
+      poolMembers: [{ member: { id: "member-1" }, role: "owner" }],
+    };
+    const ctx = {
+      community: { id: "community-1", planType: "free" },
+      communityMember: { id: "member-1" },
+    } as never;
+    vi.mocked(PoolRepo.getByIdInCommunity).mockResolvedValue(pool as never);
+    vi.mocked(PoolRepo.getAll).mockResolvedValue({ data: [], count: 1, page: 1, limit: 1 });
+
+    await expect(PoolService.startPool(ctx, "pool-1")).rejects.toThrow("Plan limit reached for noOfActivePools");
+
+    expect(PoolSlotRepo.getAll).not.toHaveBeenCalled();
+    expect(PoolInvoiceService.createPoolStartInvoices).not.toHaveBeenCalled();
+    expect(TrustScoreService.recordPoolStart).not.toHaveBeenCalled();
+    expect(PoolRepo.update).not.toHaveBeenCalled();
   });
 });

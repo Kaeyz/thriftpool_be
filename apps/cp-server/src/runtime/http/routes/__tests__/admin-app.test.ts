@@ -617,9 +617,9 @@ describe("admin app routing", () => {
       description: "Basic plan",
       type: "general",
       features: {
-        noOfMembers: 25,
-        noOfPools: 3,
-        noOfPoolSlots: 10,
+        noOfMembers: 15,
+        noOfActivePools: 1,
+        noOfPoolSlots: 7,
       },
       defaultDurationInMonths: 1,
       priceOptions: { NGN: 1, USD: 1, EUR: 1, GBP: 1 },

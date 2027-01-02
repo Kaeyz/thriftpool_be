@@ -48,8 +48,8 @@ export class PoolService {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_currency_not_supported);
     }
 
-    const { count } = await PoolRepo.getAll(ctx, { communityId, page: 1, limit: 1 });
-    assertPlanLimit(ctx, "noOfPools", count);
+    const { count } = await PoolRepo.getAll(ctx, { communityId, status: "ongoing", page: 1, limit: 1 });
+    assertPlanLimit(ctx, "noOfActivePools", count);
 
     const poolInput: IPoolInput = {
       community: communityId,
@@ -175,6 +175,14 @@ export class PoolService {
       await PoolRepo.getByIdInCommunity(ctx, id, ctx.community?.id || ""),
       "initiated"
     );
+
+    const { count } = await PoolRepo.getAll(ctx, {
+      communityId: ctx.community?.id,
+      status: "ongoing",
+      page: 1,
+      limit: 1,
+    });
+    assertPlanLimit(ctx, "noOfActivePools", count);
 
     const { data: poolSlots } = await PoolSlotRepo.getAll(
       ctx,

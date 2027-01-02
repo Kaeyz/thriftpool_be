@@ -14,21 +14,21 @@ const FeatureLimitSchema = z.number().int().positive();
 const NoOfMembersFeatureSchema = z.object({
   key: z.literal("noOfMembers"),
   type: z.literal("number"),
-  default: FeatureLimitSchema.default(25),
+  default: FeatureLimitSchema.default(15),
   ...baseConfig,
 });
 
-const NoOfPoolsFeatureSchema = z.object({
-  key: z.literal("noOfPools"),
+const NoOfActivePoolsFeatureSchema = z.object({
+  key: z.literal("noOfActivePools"),
   type: z.literal("number"),
-  default: FeatureLimitSchema.default(3),
+  default: FeatureLimitSchema.default(1),
   ...baseConfig,
 });
 
 const NoOfPoolSlotsFeatureSchema = z.object({
   key: z.literal("noOfPoolSlots"),
   type: z.literal("number"),
-  default: FeatureLimitSchema.default(10),
+  default: FeatureLimitSchema.default(7),
   ...baseConfig,
 });
 
@@ -41,7 +41,7 @@ const NoOfWalletsFeatureSchema = z.object({
 
 export const FeatureConfigSchema = z.discriminatedUnion("key", [
   NoOfMembersFeatureSchema,
-  NoOfPoolsFeatureSchema,
+  NoOfActivePoolsFeatureSchema,
   NoOfPoolSlotsFeatureSchema,
   NoOfWalletsFeatureSchema,
 ]);
@@ -49,9 +49,9 @@ export const FeatureConfigSchema = z.discriminatedUnion("key", [
 export type FeatureConfig = z.infer<typeof FeatureConfigSchema>;
 
 export const PricingFeatureSchema = z.object({
-  noOfMembers: FeatureLimitSchema.default(25),
-  noOfPools: FeatureLimitSchema.default(3),
-  noOfPoolSlots: FeatureLimitSchema.default(10),
+  noOfMembers: FeatureLimitSchema.default(15),
+  noOfActivePools: FeatureLimitSchema.default(1),
+  noOfPoolSlots: FeatureLimitSchema.default(7),
   noOfWallets: FeatureLimitSchema.default(1),
 });
 
