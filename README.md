@@ -309,14 +309,22 @@ pnpm migrate users
 
 The script reuses destination users with matching email addresses, without
 changing them. New users retain supported bcrypt passwords and verification
-status; inactive users become suspended. Unsupported passwords and malformed
-records stop the import. Tokens and PINs are not copied.
+status; inactive users become suspended. Legacy profile photos are ignored;
+users can upload new ones. Existing destination users are not changed.
+Unsupported passwords and malformed records stop the import. Tokens and PINs
+are not copied.
 
-If the legacy records include uploaded media, set `CLOUDINARY_CLOUD_NAME`,
-`CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` for the account that owns the
-files. The import reads their metadata from Cloudinary and saves asset
-references; it does not re-upload files. Failed metadata lookups or unsupported
-formats abort the import rather than saving incomplete references.
+If pool payment records include uploaded proofs, set
+`OLD_CLOUDINARY_CLOUD_NAME`, `OLD_CLOUDINARY_API_KEY`, and
+`OLD_CLOUDINARY_API_SECRET` for the account that owns the legacy files. Set
+`NEW_CLOUDINARY_CLOUD_NAME`, `NEW_CLOUDINARY_API_KEY`, and
+`NEW_CLOUDINARY_API_SECRET` for the destination account. These variables are
+independent of the application's `CLOUDINARY_*` settings. The import copies
+each proof to the destination under `legacy/<old-cloud-name>/<original-public-id>`
+and records the new URL and metadata. Failed lookups, uploads, or unsupported
+formats abort the database transaction; an uploaded Cloudinary copy can remain
+if a later database operation fails, and reruns overwrite that same namespaced
+copy.
 
 For each pool, set `POOL_ID` to the old pool ID, `COMMUNITY_ID` to the new
 community ID, `PAYMENT_MODE` to `direct_payment` or `via_pool_account`,
@@ -329,16 +337,22 @@ owner and using the pool currency. Then run:
 pnpm migrate pool
 ```
 
+Legacy pools without a description are imported with an empty description.
+
 Each command commits all destination writes in one transaction or aborts them
 on error. The scripts maintain a `legacy_migration_mappings` collection to make
 reruns safe; use the same old database URI host and database name on reruns.
 Existing community memberships and bank accounts are reused where possible.
+When a member has no legacy bank details, a single destination account owned by
+the mapped user and matching the pool currency is used. Multiple matching
+accounts abort the import rather than selecting one.
 
 Started pools can only be imported as direct-payment pools. They require a
 start date, accepted members with valid bank accounts, one contribution per
 slot, and a consistent sequence of cycle states. Each contribution must identify
 the member at its position, and payments must identify that member as receiver.
 Each contribution amount must equal the pool's per-payer amount.
+When a legacy contribution omits its amount, the pool amount is used.
 The script creates invoices for every other slot, including pending invoices for
 scheduled turns, and imports approved payments and their bank-account history.
 Uploaded payments become pending approval. Payment `updatedAt` is used as the

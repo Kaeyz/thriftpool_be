@@ -6,8 +6,25 @@ import { migratePool } from "../migrate-pool";
 import { migrateUsers } from "../migrate-users";
 import { mappingId } from "../migration-common";
 
-const cloudinaryResource = vi.hoisted(() => vi.fn());
-vi.mock("cloudinary", () => ({ v2: { api: { resource: cloudinaryResource } } }));
+const cloudinary = vi.hoisted(() => {
+  let currentConfig: Record<string, unknown> = {};
+  return {
+    resource: vi.fn(),
+    upload: vi.fn(),
+    config: vi.fn((newConfig?: boolean | Record<string, unknown>) => {
+      if (newConfig === true) currentConfig = {};
+      else if (newConfig) currentConfig = { ...currentConfig, ...newConfig };
+      return currentConfig;
+    }),
+  };
+});
+vi.mock("cloudinary", () => ({
+  v2: {
+    api: { resource: cloudinary.resource },
+    config: cloudinary.config,
+    uploader: { upload: cloudinary.upload },
+  },
+}));
 
 type Doc = Record<string, unknown>;
 type Store = Map<string, Doc[]>;
@@ -132,14 +149,18 @@ const user = (id: Types.ObjectId, email: string, password = hash) => ({
 });
 
 function stubCloudinary() {
-  vi.stubEnv("CLOUDINARY_CLOUD_NAME", "legacy");
-  vi.stubEnv("CLOUDINARY_API_KEY", "test-key");
-  vi.stubEnv("CLOUDINARY_API_SECRET", "test-secret");
+  vi.stubEnv("OLD_CLOUDINARY_CLOUD_NAME", "legacy");
+  vi.stubEnv("OLD_CLOUDINARY_API_KEY", "old-test-key");
+  vi.stubEnv("OLD_CLOUDINARY_API_SECRET", "old-test-secret");
+  vi.stubEnv("NEW_CLOUDINARY_CLOUD_NAME", "current");
+  vi.stubEnv("NEW_CLOUDINARY_API_KEY", "test-key");
+  vi.stubEnv("NEW_CLOUDINARY_API_SECRET", "test-secret");
 }
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  cloudinaryResource.mockReset();
+  cloudinary.resource.mockReset();
+  cloudinary.upload.mockReset();
 });
 
 describe("standalone migration scripts", () => {
@@ -170,41 +191,28 @@ describe("standalone migration scripts", () => {
     expect(typeof migrated.password === "string" && compareSync("password", migrated.password)).toBe(true);
   });
 
-  it("imports a profile photo as an asset reference using Cloudinary metadata", async () => {
-    stubCloudinary();
-    const profilePhoto = { publicId: "profiles/photo", url: "https://res.cloudinary.com/legacy/image/upload/photo.jpg" };
-    const meta = {
-      asset_id: "cloudinary-photo",
-      public_id: profilePhoto.publicId,
-      resource_type: "image",
-      secure_url: profilePhoto.url,
-      format: "jpg",
-      bytes: 123,
-      version: 1,
-    };
-    cloudinaryResource.mockResolvedValue(meta);
-    const old = fakeConnection(new Map([["users", [{ ...user(new Types.ObjectId(), "photo@example.com"), profilePhoto }]]]));
+  it("ignores legacy user photos, including invalid or missing files", async () => {
+    const old = fakeConnection(
+      new Map([
+        [
+          "users",
+          [
+            {
+              ...user(new Types.ObjectId(), "photo@example.com"),
+              profilePhoto: { publicId: "missing", url: "https://res.cloudinary.com/legacy/image/upload/missing.jpg" },
+            },
+            { ...user(new Types.ObjectId(), "invalid@example.com"), profilePhoto: "invalid" },
+          ],
+        ],
+      ])
+    );
     const target = fakeConnection(new Map());
 
-    await migrateUsers(old.connection, target.connection, source);
-    await migrateUsers(old.connection, target.connection, source);
-
-    const migrated = target.records("users")[0];
-    expect(cloudinaryResource).toHaveBeenCalledExactlyOnceWith(
-      profilePhoto.publicId,
-      expect.objectContaining({ cloud_name: "legacy", resource_type: "image", type: "upload" })
-    );
-    expect(migrated.profilePhoto).toBeInstanceOf(Types.ObjectId);
-    expect(target.records("assets")).toEqual([
-      expect.objectContaining({
-        _id: migrated.profilePhoto,
-        resourceType: "image",
-        fileSize: 123,
-        mimeType: "image/jpeg",
-        meta,
-        usages: [{ entityName: "user", entityId: String(migrated._id), useCase: "profile" }],
-      }),
-    ]);
+    expect(await migrateUsers(old.connection, target.connection, source)).toEqual({ created: 2, reused: 0 });
+    expect(target.records("users").every((record) => !("profilePhoto" in record))).toBe(true);
+    expect(target.records("assets")).toHaveLength(0);
+    expect(cloudinary.resource).not.toHaveBeenCalled();
+    expect(cloudinary.upload).not.toHaveBeenCalled();
   });
 
   it("passes all user writes through the transaction and aborts on invalid data", async () => {
@@ -223,35 +231,22 @@ describe("standalone migration scripts", () => {
     expect(target.session.endSession).toHaveBeenCalledOnce();
   });
 
-  it("aborts user writes when Cloudinary metadata cannot be fetched", async () => {
-    stubCloudinary();
-    cloudinaryResource.mockRejectedValueOnce(new Error("Cloudinary unavailable"));
-    const profilePhoto = { publicId: "profiles/photo", url: "https://res.cloudinary.com/legacy/image/upload/photo.jpg" };
-    const old = fakeConnection(
-      new Map([
-        [
-          "users",
-          [user(new Types.ObjectId(), "a@example.com"), { ...user(new Types.ObjectId(), "b@example.com"), profilePhoto }],
-        ],
-      ])
-    );
-    const target = fakeConnection(new Map());
-
-    await expect(migrateUsers(old.connection, target.connection, source)).rejects.toThrow("Cloudinary unavailable");
-    expect(target.records("users")).toHaveLength(0);
-    expect(target.records("assets")).toHaveLength(0);
-  });
-
   it("imports a pool with partial payments, pending invoices and account history atomically", async () => {
     stubCloudinary();
     const photo = { publicId: "proofs/receipt.pdf", url: "https://res.cloudinary.com/legacy/raw/upload/receipt.pdf" };
-    cloudinaryResource.mockResolvedValue({
+    const oldMeta = {
       asset_id: "cloudinary-proof",
       public_id: photo.publicId,
       resource_type: "raw",
       secure_url: photo.url,
       bytes: 456,
       version: 1,
+    };
+    cloudinary.resource.mockResolvedValue(oldMeta);
+    cloudinary.upload.mockResolvedValue({
+      ...oldMeta,
+      public_id: "legacy/legacy/proofs/receipt.pdf",
+      secure_url: "https://res.cloudinary.com/current/raw/upload/legacy/legacy/proofs/receipt.pdf",
     });
     const community = new Types.ObjectId();
     const oldPool = new Types.ObjectId();
@@ -272,7 +267,6 @@ describe("standalone migration scripts", () => {
             {
               _id: oldPool,
               name: "Pool",
-              description: "Test",
               amount: "100",
               currency: "naira",
               maxNoOfUsers: 2,
@@ -346,10 +340,11 @@ describe("standalone migration scripts", () => {
         ],
       ])
     );
-    const newTarget = () =>
+    const newTarget = (bankAccounts: Doc[] = []) =>
       fakeConnection(
         new Map([
           ["communities", [{ _id: community }]],
+          ["bank_accounts", bankAccounts],
           [
             "users",
             [
@@ -373,8 +368,70 @@ describe("standalone migration scripts", () => {
     vi.stubEnv("PAYMENT_DEADLINE_VALUE", "2");
     vi.stubEnv("PAYMENT_DEADLINE_UNIT", "day");
 
+    delete legacy.records("contributions")[0].amount;
+    const members = legacy.records("pools")[0].members;
+    if (!Array.isArray(members)) throw new Error("Missing test pool members");
+    const legacyAccountDetails = members[1].accountDetails;
+    members[1].accountDetails = {};
+    const fallbackAccountId = new Types.ObjectId();
+    const account = { _id: fallbackAccountId, user: targetB, accountDetail: { currencyCode: "NGN" } };
+    const wrongAccounts = [
+      { _id: new Types.ObjectId(), user: targetB, accountDetail: { currencyCode: "USD" } },
+      { _id: new Types.ObjectId(), user: targetA, accountDetail: { currencyCode: "NGN" } },
+    ];
+    const missingAccountTarget = newTarget(wrongAccounts);
+    await expect(migratePool(legacy.connection, missingAccountTarget.connection, source)).rejects.toThrow(
+      `Missing bank account for legacy user ${userB}`
+    );
+    expect(missingAccountTarget.records("pools")).toHaveLength(0);
+
+    const ambiguousTarget = newTarget([
+      account,
+      { _id: new Types.ObjectId(), user: targetB, accountDetail: { currencyCode: "NGN" } },
+    ]);
+    await expect(migratePool(legacy.connection, ambiguousTarget.connection, source)).rejects.toThrow(
+      `Multiple matching bank accounts for legacy user ${userB}`
+    );
+    expect(ambiguousTarget.records("pools")).toHaveLength(0);
+
+    const fallbackTarget = newTarget([account, ...wrongAccounts]);
+    await migratePool(legacy.connection, fallbackTarget.connection, source);
+    expect(fallbackTarget.records("pool_slots")).toContainEqual(
+      expect.objectContaining({ position: 2, paymentInfo: expect.objectContaining({ bankAccount: fallbackAccountId }) })
+    );
+    expect(fallbackTarget.records("transactions")).toContainEqual(
+      expect.objectContaining({ fromBankAccount: fallbackAccountId })
+    );
+    members[1].accountDetails = legacyAccountDetails;
+
+    const lookupFailure = newTarget();
+    cloudinary.resource.mockRejectedValueOnce(new Error("Cloudinary unavailable"));
+    await expect(migratePool(legacy.connection, lookupFailure.connection, source)).rejects.toThrow("Cloudinary unavailable");
+    expect(lookupFailure.records("pools")).toHaveLength(0);
+    expect(lookupFailure.records("assets")).toHaveLength(0);
+
+    const uploadFailure = newTarget();
+    cloudinary.upload.mockRejectedValueOnce(new Error("Cloudinary copy failed"));
+    await expect(migratePool(legacy.connection, uploadFailure.connection, source)).rejects.toThrow("Cloudinary copy failed");
+    expect(uploadFailure.records("pools")).toHaveLength(0);
+    expect(uploadFailure.records("assets")).toHaveLength(0);
+
     const result = await migratePool(legacy.connection, target.connection, source);
     expect(result).toMatchObject({ slots: 2, contributions: 2, payments: 1 });
+    expect(target.records("pools")[0].description).toBe("");
+    expect(cloudinary.resource).toHaveBeenCalledWith(
+      photo.publicId,
+      expect.objectContaining({ cloud_name: "legacy", api_key: "old-test-key", resource_type: "raw", type: "upload" })
+    );
+    expect(cloudinary.upload).toHaveBeenCalledWith(
+      photo.url,
+      expect.objectContaining({ public_id: "legacy/legacy/proofs/receipt.pdf", resource_type: "raw", overwrite: true })
+    );
+    expect(cloudinary.config).toHaveBeenCalledWith({
+      cloud_name: "current",
+      api_key: "test-key",
+      api_secret: "test-secret",
+    });
     expect(target.records("invoices")).toHaveLength(2);
     expect(target.records("invoices")).toContainEqual(
       expect.objectContaining({
@@ -427,9 +484,11 @@ describe("standalone migration scripts", () => {
     expect(target.records("score_records")).toHaveLength(2);
 
     const paidTarget = newTarget();
+    legacy.records("pools")[0].description = "Test";
     const payment = legacy.records("payments")[0];
     payment.amount = "100";
     await migratePool(legacy.connection, paidTarget.connection, source);
+    expect(paidTarget.records("pools")[0].description).toBe("Test");
     expect(paidTarget.records("score_records")).toEqual(
       expect.arrayContaining([expect.objectContaining({ user: targetB, awardedTurns: [1] })])
     );

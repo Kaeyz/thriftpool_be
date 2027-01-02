@@ -30,7 +30,7 @@ const memberSchema = z.object({
 const poolSchema = z.object({
   _id: objectId,
   name: z.string().min(1),
-  description: z.string(),
+  description: z.string().default(""),
   amount: z.string(),
   currency: currencySchema,
   maxNoOfUsers: z.number().int().positive(),
@@ -161,7 +161,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
   if (!rawPool) throw new Error("Legacy pool not found");
   const pool = poolSchema.parse(rawPool);
   const contributions = (await oldDb.collection("contributions").find({ pool: poolId }).toArray()).map((item) =>
-    contributionSchema.parse(item)
+    contributionSchema.parse({ ...item, amount: item.amount === undefined ? pool.amount : item.amount })
   );
   const payments = (
     await oldDb
@@ -260,6 +260,8 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
       const legacyUser = member.user.toHexString();
       const memberId = memberIds.get(legacyUser);
       if (!memberId) throw new Error(`Missing community member for user ${legacyUser}`);
+      const userId = mappedUsers.get(legacyUser);
+      if (!userId) throw new Error("Slot user could not be resolved");
       let bankAccount: Types.ObjectId | undefined;
       if (member.accountDetails != null && (typeof member.accountDetails !== "object" || Array.isArray(member.accountDetails))) {
         throw new Error(`Invalid bank account details for legacy user ${legacyUser}`);
@@ -280,10 +282,8 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
             : {}),
         });
         const accountHash = BankAccountUtils.generateAccountDetailHash(details);
-        const userMapping = await mappings.findOne({ _id: mappingId(source, "user", member.user) }, { session });
-        if (!userMapping) throw new Error(`Missing user mapping for ${legacyUser}`);
         const existing = await db.collection("bank_accounts").find({ accountHash }, { session }).limit(2).toArray();
-        if (existing.length > 1 || (existing[0] && !existing[0].user.equals(userMapping.targetId))) {
+        if (existing.length > 1 || (existing[0] && !existing[0].user.equals(userId))) {
           throw new Error(`Bank account conflict for legacy user ${legacyUser}`);
         }
         bankAccount = existing[0]?._id;
@@ -291,7 +291,7 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
           bankAccount = (
             await db.collection("bank_accounts").insertOne(
               {
-                user: userMapping.targetId,
+                user: userId,
                 accountDetail: details,
                 accountHash,
                 createdAt: pool.createdAt,
@@ -301,10 +301,16 @@ export async function migratePool(oldConnection: Connection, newConnection: Conn
             )
           ).insertedId;
         }
+      } else {
+        const accounts = await db
+          .collection("bank_accounts")
+          .find({ user: userId, "accountDetail.currencyCode": currencies[pool.currency] }, { session })
+          .limit(2)
+          .toArray();
+        if (accounts.length > 1) throw new Error(`Multiple matching bank accounts for legacy user ${legacyUser}`);
+        bankAccount = accounts[0]?._id;
       }
       if (pool.poolState !== "initiated" && !bankAccount) throw new Error(`Missing bank account for legacy user ${legacyUser}`);
-      const userId = mappedUsers.get(legacyUser);
-      if (!userId) throw new Error("Slot user could not be resolved");
       slots.push({ id: new Types.ObjectId(), legacyUser, memberId, userId, position: member.position, bankAccount });
     }
     const start = pool.poolStartDate;

@@ -17,3 +17,29 @@ export async function fetchCloudinaryResource(publicId: string, resourceType: As
   }
   return meta;
 }
+
+export async function copyCloudinaryResource(
+  sourceUrl: string,
+  publicId: string,
+  resourceType: AssetResourceType,
+  credentials: Credentials
+) {
+  const previousConfig = { ...cloudinary.config() };
+  try {
+    cloudinary.config(credentials);
+    const result: unknown = await cloudinary.uploader.upload(sourceUrl, {
+      public_id: publicId,
+      resource_type: resourceType,
+      type: "upload",
+      overwrite: true,
+    });
+    const meta = CloudinaryUploadMetaSchema.parse(result);
+    if (meta.public_id !== publicId || meta.resource_type !== resourceType) {
+      throw new Error("Cloudinary returned metadata for a different copied resource");
+    }
+    return meta;
+  } finally {
+    cloudinary.config(true);
+    cloudinary.config(previousConfig);
+  }
+}
