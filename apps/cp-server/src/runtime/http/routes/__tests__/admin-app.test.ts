@@ -791,12 +791,15 @@ describe("admin app routing", () => {
       expect.objectContaining({ emailAddress: "admin@example.com" })
     );
     const refresh = vi.spyOn(AuthService, "refreshAuthToken").mockResolvedValueOnce({
-      data: { authToken: "new-access" },
+      data: { authToken: "new-access", refreshToken: "new-refresh" },
       message: "Refreshed",
     });
-    expect(
-      (await request("/admin-app/auth/refresh-token", { headers: { cookie: "webrtk=other; adminrtk=refresh" } })).status
-    ).toBe(200);
+    const refreshResponse = await request("/admin-app/auth/refresh-token", {
+      headers: { cookie: "webrtk=other; adminrtk=refresh" },
+    });
+    expect(refreshResponse.status).toBe(200);
+    expect(refreshResponse.headers.get("set-cookie")).toContain("adminrtk=new-refresh");
+    expect(await refreshResponse.json()).toMatchObject({ data: { authToken: "new-access" } });
     expect(refresh).toHaveBeenCalledWith(expect.objectContaining({ requestSource: "admin-app" }), "refresh");
 
     const profile = await request("/admin-app/users/profile", {

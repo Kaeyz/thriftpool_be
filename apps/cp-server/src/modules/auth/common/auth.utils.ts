@@ -5,6 +5,8 @@ import type { Ctx } from "@/lib/ctx/ctx.types";
 import type { RequestSource } from "@/lib/definitions";
 import type { ISUser } from "@/modules/users/common/user.dto";
 
+export const REFRESH_TOKEN_EXPIRY_HOURS = 24;
+
 export class AuthUtils {
   static generateUserAuthToken(user: ISUser, hours: number) {
     const authPayload: JwtPayload = {

@@ -28,6 +28,7 @@
  * /auth/refresh-token:
  *   get:
  *     summary: Refresh Token
+ *     description: Renews the access token and the HTTP-only refresh cookie for another 24 hours.
  *     tags: [Auth]
  *     security:
  *       - RefreshToken: []

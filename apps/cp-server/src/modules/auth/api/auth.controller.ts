@@ -1,6 +1,6 @@
 import { getApiSuccessResponse } from "@packages/runtime/http";
 import type { Request, Response } from "express";
-import { AuthUtils } from "../common/auth.utils";
+import { AuthUtils, REFRESH_TOKEN_EXPIRY_HOURS } from "../common/auth.utils";
 import { AuthService } from "../services/auth.service";
 
 export class AuthController {
@@ -20,22 +20,27 @@ export class AuthController {
 
   static async loginWithPassword(req: Request, res: Response) {
     const serviceResponse = await AuthService.loginWithPassword(req.ctx, req.body);
-    const tokenKey = AuthUtils.getRefreshTokenKey(req.ctx);
-    res.cookie(tokenKey, serviceResponse.data.refreshToken, {
+    const { refreshToken, ...data } = serviceResponse.data;
+    AuthController.setRefreshCookie(req, res, refreshToken);
+    return getApiSuccessResponse(res, { ...serviceResponse, data });
+  }
+
+  private static setRefreshCookie(req: Request, res: Response, refreshToken: string) {
+    res.cookie(AuthUtils.getRefreshTokenKey(req.ctx), refreshToken, {
       httpOnly: true,
       secure: true,
       sameSite: "none",
-      maxAge: 3600 * 1000 * 24,
+      maxAge: REFRESH_TOKEN_EXPIRY_HOURS * 3600 * 1000,
     });
-    delete serviceResponse.data.refreshToken;
-    return getApiSuccessResponse(res, serviceResponse);
   }
 
   static async refreshAuthToken(req: Request, res: Response) {
     const cookies = req.cookies;
     const tokenKey = AuthUtils.getRefreshTokenKey(req.ctx);
     const serviceResponse = await AuthService.refreshAuthToken(req.ctx, cookies[tokenKey]);
-    return getApiSuccessResponse(res, serviceResponse);
+    const { refreshToken, ...data } = serviceResponse.data;
+    AuthController.setRefreshCookie(req, res, refreshToken);
+    return getApiSuccessResponse(res, { ...serviceResponse, data });
   }
 
   static async initiateForgot(req: Request, res: Response) {

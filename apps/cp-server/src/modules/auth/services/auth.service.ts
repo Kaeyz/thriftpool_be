@@ -1,6 +1,6 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { AdminOnboardingInput, AuthData, CreateUserInput, LoginInput, ResetPasswordInput } from "../common/auth.dto";
-import { AuthUtils } from "../common/auth.utils";
+import type { AdminOnboardingInput, CreateUserInput, LoginInput, ResetPasswordInput } from "../common/auth.dto";
+import { AuthUtils, REFRESH_TOKEN_EXPIRY_HOURS } from "../common/auth.utils";
 import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { AdminAccountService, UserAccountService, UserService } from "@/modules/users";
@@ -12,8 +12,8 @@ export class AuthService {
   static async loginWithPassword(ctx: Ctx, data: LoginInput) {
     const { data: user, message } = await UserService.loginUser(ctx, data);
     const authToken = await AuthUtils.generateUserAuthToken(user, tokenExpiryPeriod);
-    const refreshToken = await AuthUtils.generateUserAuthToken(user, 24);
-    return { data: { authToken, refreshToken } as AuthData, message };
+    const refreshToken = await AuthUtils.generateUserAuthToken(user, REFRESH_TOKEN_EXPIRY_HOURS);
+    return { data: { authToken, refreshToken }, message };
   }
 
   static async refreshAuthToken(ctx: Ctx, refreshToken: string) {
@@ -21,8 +21,10 @@ export class AuthService {
     const { err, jwt_payload } = await AuthUtils.verifyUserToken(refreshToken);
     if (err || !jwt_payload?.id) throw new AppError(StatusCodes.BAD_REQUEST, "Invalid token");
     const { data: user } = await UserService.getUserById(ctx, jwt_payload.id);
-    const authToken = await AuthUtils.generateUserAuthToken(user!, tokenExpiryPeriod);
-    return { data: { authToken }, message: "Auth token refreshed" };
+    if (!user || user.isSuspended) throw new AppError(StatusCodes.BAD_REQUEST, "Invalid token");
+    const authToken = await AuthUtils.generateUserAuthToken(user, tokenExpiryPeriod);
+    const renewedRefreshToken = await AuthUtils.generateUserAuthToken(user, REFRESH_TOKEN_EXPIRY_HOURS);
+    return { data: { authToken, refreshToken: renewedRefreshToken }, message: "Auth token refreshed" };
   }
   static async registerUser(ctx: Ctx, newUser: CreateUserInput) {
     return UserAccountService.createUser(ctx, newUser);

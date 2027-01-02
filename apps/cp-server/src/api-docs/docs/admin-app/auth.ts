@@ -47,6 +47,7 @@
  *   get:
  *     tags: [Auth]
  *     summary: Refresh the access token
+ *     description: Renews the access token and the HTTP-only refresh cookie for another 24 hours.
  *     security:
  *       - RefreshToken: []
  *     responses:
