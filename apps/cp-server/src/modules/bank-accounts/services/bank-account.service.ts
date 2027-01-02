@@ -36,6 +36,9 @@ export class BankAccountService {
   static async updateBankAccount(ctx: Ctx, id: string, updateData: BankAccountInput) {
     let bankAccount = await BankAccountRepo.getById(ctx, id);
     BankAccountUtils.validateBankAccount(bankAccount, validateBankAccountOptions);
+    if (bankAccount?.user.toString() !== ctx.loggedInUser?.id) {
+      throw new AppError(StatusCodes.UNAUTHORIZED, resp.BANK_ACCOUNT_UNAUTHORIZED);
+    }
 
     const updateHash = BankAccountUtils.generateAccountDetailHash(updateData.accountDetail);
     if (updateHash !== bankAccount?.accountHash) {
