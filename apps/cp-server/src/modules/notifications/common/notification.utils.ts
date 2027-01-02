@@ -1,7 +1,13 @@
 import type { NotificationDoc } from "../db/notification.types";
-import type { Notification } from "./notification.dto";
+import type { Notification, NotificationNamespace } from "./notification.dto";
+import { getKeys } from "@/config/keys";
 
 export class NotificationUtils {
+  static getPlatformUrl(namespace: NotificationNamespace): string {
+    const { adminAppUrl, webAppUrl } = getKeys();
+    return namespace === "admin-app" ? adminAppUrl : webAppUrl;
+  }
+
   static sanitize(doc: NotificationDoc): Notification {
     return {
       id: doc.id,

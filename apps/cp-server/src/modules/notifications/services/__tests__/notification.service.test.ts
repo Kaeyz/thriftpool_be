@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationModel } from "../../db/notification.model";
 import { NotificationRepo } from "../../db/notification.repo";
 import { NotificationService } from "../notification.service";
-import { emailService } from "@/lib/helpers/email";
+import { adminEmailService, emailService } from "@/lib/helpers/email";
 import { UserService } from "@/modules/users";
 import type { ISUser } from "@/modules/users/common/user.dto";
 import { socketService } from "@/runtime/socket/socket";
@@ -22,7 +22,9 @@ vi.mock("../../db/notification.repo", () => ({
     finishEmail: vi.fn(),
   },
 }));
-vi.mock("@/config/keys", () => ({ getKeys: () => ({ webAppUrl: "https://app.example" }) }));
+vi.mock("@/config/keys", () => ({
+  getKeys: () => ({ webAppUrl: "https://cp.example", adminAppUrl: "https://admin.example" }),
+}));
 vi.mock("@/modules/users", () => ({ UserService: { getUserById: vi.fn() } }));
 vi.mock("@/runtime/socket/socket", () => ({
   socketService: {
@@ -142,9 +144,31 @@ describe("NotificationService", () => {
     expect(emailService.send).toHaveBeenCalledWith("notification", user.email.address, {
       title: "Title",
       message: "Message",
-      platformUrl: "https://app.example",
+      platformUrl: "https://cp.example",
     });
     expect(NotificationRepo.finishEmail).toHaveBeenCalledWith(ctx, doc.id, true);
+  });
+
+  it("includes the admin app URL in admin notification emails", async () => {
+    const doc = new NotificationModel({
+      ...input,
+      namespace: "admin-app",
+      user: userId,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    vi.mocked(UserService.getUserById).mockResolvedValue({ data: { ...user, userType: "admin" } });
+    vi.mocked(NotificationRepo.getById).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.claimEmail).mockResolvedValue(doc);
+    vi.mocked(NotificationRepo.finishEmail).mockResolvedValue(doc);
+    vi.mocked(adminEmailService.send).mockResolvedValue({ status: "success", data: null });
+
+    await NotificationService.checkNotification(ctx, doc.id);
+
+    expect(adminEmailService.send).toHaveBeenCalledWith("notification", user.email.address, {
+      title: "Title",
+      message: "Message",
+      platformUrl: "https://admin.example",
+    });
   });
 
   it("does not email when the notification was acknowledged or read", async () => {

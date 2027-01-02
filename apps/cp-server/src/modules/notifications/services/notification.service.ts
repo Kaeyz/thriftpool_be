@@ -10,7 +10,6 @@ import * as resp from "../common/notification.res";
 import { NotificationUtils } from "../common/notification.utils";
 import { NotificationRepo } from "../db/notification.repo";
 import { CreateNotificationSchema } from "../zod/notification.zod";
-import { getKeys } from "@/config/keys";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { adminEmailService, emailService } from "@/lib/helpers/email";
 import { UserService } from "@/modules/users";
@@ -85,7 +84,7 @@ export class NotificationService {
     const email = {
       title: notification.title,
       message: notification.message,
-      ...(notification.namespace === "web-app" ? { platformUrl: getKeys().webAppUrl } : {}),
+      platformUrl: NotificationUtils.getPlatformUrl(notification.namespace),
     };
     const result =
       notification.namespace === "admin-app"

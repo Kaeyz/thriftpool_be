@@ -56,6 +56,7 @@ jobs:
             "DEBUG_MODE=true"
             "HOST=https://cp-api.thriftpool.com"
             "WEB_APP_BASE_URL=https://thriftpool.com"
+            "ADMIN_APP_BASE_URL=https://admin.thriftpool.com"
             "MONGO_URI=${{ secrets.MONGO_URI_PROD }}"
             "REDIS_URL=${{ secrets.REDIS_URL_PROD }}"
             "SERVER_USERNAME=${{ secrets.SERVER_USERNAME_PROD }}"

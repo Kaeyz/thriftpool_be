@@ -8,7 +8,9 @@ import { NotificationService } from "@/modules/notifications";
 import { UserService } from "@/modules/users";
 
 vi.mock("../../db/community-invite.repo");
-vi.mock("@/config/keys", () => ({ getKeys: () => ({ webAppUrl: "https://app.example" }) }));
+vi.mock("@/config/keys", () => ({
+  getKeys: () => ({ webAppUrl: "https://cp.example", adminAppUrl: "https://admin.example" }),
+}));
 vi.mock("@/lib/helpers/email", () => ({ emailService: { send: vi.fn() } }));
 vi.mock("@/modules/notifications", () => ({ NotificationService: { createNotification: vi.fn() } }));
 vi.mock("@/modules/users", () => ({ UserService: { getUserByEmail: vi.fn() } }));
@@ -49,7 +51,7 @@ describe("community invitation notifications", () => {
     expect(NotificationService.createNotification).not.toHaveBeenCalled();
     expect(emailService.send).toHaveBeenCalledWith("MembersInvite", invite.emailAddress, {
       communityName: "Neighbors",
-      platformUrl: "https://app.example",
+      platformUrl: "https://cp.example",
     });
   });
 
