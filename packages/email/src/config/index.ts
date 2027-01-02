@@ -1,6 +1,7 @@
 import { Platform } from "@packages/core/enums";
+import AdminNotificationEmail from "../templates/admin/notification";
 import NotificationEmail from "../templates/cp/notification";
-import { authEmailConfig } from "./auth";
+import { adminAuthEmailConfig, authEmailConfig } from "./auth";
 import { communityEmailConfig } from "./community";
 import { userEmailConfig } from "./user";
 
@@ -19,8 +20,11 @@ const cpEmailConfig = {
 };
 
 const adminEmailConfig = {
-  ...authEmailConfig,
-  ...notificationEmailConfig,
+  ...adminAuthEmailConfig,
+  notification: {
+    subject: "Thriftpool admin notification",
+    component: AdminNotificationEmail,
+  },
 };
 
 export const emailConfigs = {

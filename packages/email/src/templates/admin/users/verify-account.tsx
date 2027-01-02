@@ -1,28 +1,29 @@
-import React from "react";
-import { Text } from "react-email";
+import { Heading, Text } from "react-email";
 import { CommunityEmailLayout } from "../../../components/community-email-layout";
-import { communityEmailStyles } from "../../../styles/community-styles";
+import { EmailCode } from "../../../components/email-code";
+import { communityEmailStyles as styles } from "../../../styles/community-styles";
 
 export type VerifyAccountProps = {
   name: string;
   token: string;
 };
 
-const VerifyAccount = (props: VerifyAccountProps) => (
-  <CommunityEmailLayout>
-    <Text style={communityEmailStyles.h3}>Verify your account</Text>
-    <Text style={communityEmailStyles.paragraph}>Hello {props.name},</Text>
-    <Text style={communityEmailStyles.paragraph}>To verify your account, please use the token below below.</Text>
-    <Text style={communityEmailStyles.token}>{props.token}</Text>
-    <Text style={communityEmailStyles.paragraph}>
-      This token will expire in 24 hours, if your token has expired, you can always request a new one.
-    </Text>
+const VerifyAccount = ({ name, token }: VerifyAccountProps) => (
+  <CommunityEmailLayout audience="admin" preview="Use this code to verify your email address.">
+    <Heading as="h1" style={styles.heading}>
+      Verify your email
+    </Heading>
+    <Text style={styles.paragraph}>Hi {name},</Text>
+    <Text style={styles.paragraph}>Enter this code to verify your email address.</Text>
+    <EmailCode label="Verification code" value={token} />
+    <Text style={styles.note}>This code expires in 1 hour. If it has expired, you can request a new one from your account.</Text>
+    <Text style={styles.note}>Never share this code. Thriftpool staff will never ask you for it.</Text>
   </CommunityEmailLayout>
 );
 
 VerifyAccount.PreviewProps = {
-  name: "John Doe",
-  token: "12345",
+  name: "Amina",
+  token: "482915",
 } satisfies VerifyAccountProps;
 
 export default VerifyAccount;

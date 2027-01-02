@@ -1,7 +1,6 @@
-import React from "react";
-import { Button, Text } from "react-email";
+import { Button, Heading, Section, Text } from "react-email";
 import { CommunityEmailLayout } from "../../../components/community-email-layout";
-import { communityEmailStyles } from "../../../styles/community-styles";
+import { communityEmailStyles as styles } from "../../../styles/community-styles";
 
 export type PoolSlotStatusProps = {
   memberName: string;
@@ -12,12 +11,12 @@ export type PoolSlotStatusProps = {
   platformUrl?: string;
 };
 
-const statusMessages: Record<PoolSlotStatusProps["status"], string> = {
-  pending: "Your pool slot request is now pending approval.",
-  approved: "Your pool slot has been approved.",
-  rejected: "Your pool slot request has been rejected.",
-  revoked: "Your pool slot has been revoked.",
-};
+const statuses = {
+  pending: { label: "Pending", badge: styles.badges.warning, message: "Your pool slot request is now pending approval." },
+  approved: { label: "Approved", badge: styles.badges.success, message: "Your pool slot has been approved." },
+  rejected: { label: "Rejected", badge: styles.badges.neutral, message: "Your pool slot request has been rejected." },
+  revoked: { label: "Revoked", badge: styles.badges.neutral, message: "Your pool slot has been revoked." },
+} satisfies Record<PoolSlotStatusProps["status"], { label: string; badge: object; message: string }>;
 
 const PoolSlotStatusEmail = ({
   memberName,
@@ -26,31 +25,36 @@ const PoolSlotStatusEmail = ({
   poolName,
   status,
   platformUrl,
-}: PoolSlotStatusProps) => (
-  <CommunityEmailLayout>
-    <Text style={communityEmailStyles.h3}>Pool slot update</Text>
-    <Text style={communityEmailStyles.paragraph}>Hello {recipientName || memberName},</Text>
-    <Text style={communityEmailStyles.paragraph}>
-      {recipientType === "pool_owner" && (status === "approved" || status === "rejected")
-        ? `${memberName} ${status === "approved" ? "accepted" : "rejected"} their pool slot.`
-        : statusMessages[status]}
-    </Text>
-    <Text style={communityEmailStyles.paragraph}>
-      Pool: <span style={{ fontWeight: 600 }}>{poolName}</span>
-    </Text>
-    {platformUrl && (
-      <Button style={communityEmailStyles.button} href={platformUrl}>
-        Open platform
-      </Button>
-    )}
-  </CommunityEmailLayout>
-);
+}: PoolSlotStatusProps) => {
+  const { label, badge, message } = statuses[status];
+  const isMemberReply = recipientType === "pool_owner" && (status === "approved" || status === "rejected");
+  const text = isMemberReply ? `${memberName} ${status === "approved" ? "accepted" : "rejected"} their pool slot.` : message;
+
+  return (
+    <CommunityEmailLayout preview={`${poolName}: ${text}`}>
+      <Heading as="h1" style={styles.heading}>
+        Pool slot update
+      </Heading>
+      <Text style={styles.paragraph}>Hi {recipientName || memberName},</Text>
+      <Text style={styles.paragraph}>{text}</Text>
+      <Section style={styles.details}>
+        <Text style={styles.detailsTitle}>{poolName}</Text>
+        <span style={badge}>{isMemberReply && status === "approved" ? "Accepted" : label}</span>
+      </Section>
+      {platformUrl && (
+        <Button href={platformUrl} style={styles.button}>
+          Open Thriftpool
+        </Button>
+      )}
+    </CommunityEmailLayout>
+  );
+};
 
 PoolSlotStatusEmail.PreviewProps = {
-  memberName: "John Doe",
-  poolName: "Community Savings Pool",
+  memberName: "Amina Bello",
+  poolName: "January pool",
   status: "approved",
-  platformUrl: "https://app.thriftpool.com",
+  platformUrl: "https://thriftpool.com",
 } satisfies PoolSlotStatusProps;
 
 export default PoolSlotStatusEmail;
