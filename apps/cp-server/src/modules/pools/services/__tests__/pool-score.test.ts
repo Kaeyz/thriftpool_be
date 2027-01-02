@@ -11,6 +11,7 @@ vi.mock("../../db/repo/pool.repo", () => ({
 vi.mock("../../db/repo/pool-slot.repo", () => ({
   PoolSlotRepo: { getAll: vi.fn(), update: vi.fn() },
 }));
+vi.mock("@/modules/bank-accounts", () => ({ BankAccountService: { getBankAccount: vi.fn() } }));
 vi.mock("@/modules/invoices", () => ({ PoolInvoiceService: { createPoolStartInvoices: vi.fn() } }));
 vi.mock("@/modules/community-members", () => ({ CommunityMemberService: {} }));
 vi.mock("@/modules/trust-scores", () => ({ TrustScoreService: { recordPoolStart: vi.fn() } }));

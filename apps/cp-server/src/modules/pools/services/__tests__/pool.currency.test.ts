@@ -5,12 +5,14 @@ import { PoolSlotRepo } from "../../db/repo/pool-slot.repo";
 import { PoolRepo } from "../../db/repo/pool.repo";
 import { PoolService } from "../pool.service";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { BankAccountService } from "@/modules/bank-accounts";
 import { ISCommunitySchema } from "@/modules/communities/zod/community.zod";
 
 vi.mock("../../db/repo/pool.repo", () => ({
   PoolRepo: { getAll: vi.fn(), create: vi.fn(), getById: vi.fn(), update: vi.fn() },
 }));
 vi.mock("../../db/repo/pool-slot.repo", () => ({ PoolSlotRepo: { getAll: vi.fn() } }));
+vi.mock("@/modules/bank-accounts", () => ({ BankAccountService: { getBankAccount: vi.fn() } }));
 vi.mock("@/modules/community-members", () => ({ CommunityMemberService: {} }));
 vi.mock("@/modules/invoices", () => ({ PoolInvoiceService: {} }));
 
@@ -42,6 +44,9 @@ describe("pool currency", () => {
     vi.resetAllMocks();
     vi.mocked(PoolRepo.getAll).mockResolvedValue({ data: [], count: 0, page: 1, limit: 1 });
     vi.mocked(PoolRepo.create).mockResolvedValue({ toJSON: () => ({ id: "pool-id" }) } as never);
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({
+      data: { user: "owner-user", accountDetail: { currencyCode: CurrencyCode.NGN } },
+    } as never);
   });
 
   it.each([CurrencyCode.NGN, CurrencyCode.USD])("allows a supported %s pool", async (currencyCode) => {
@@ -53,6 +58,42 @@ describe("pool currency", () => {
     await expect(PoolService.createPool(ctx, { ...input, currencyCode: CurrencyCode.EUR })).rejects.toThrow(
       "Currency is not supported by this community"
     );
+    expect(PoolRepo.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a pool account that belongs to another user", async () => {
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({
+      data: { user: "another-user", accountDetail: { currencyCode: CurrencyCode.NGN } },
+    } as never);
+    const ownerCtx = { ...ctx, loggedInUser: { id: "owner-user" } } as never;
+
+    await expect(
+      PoolService.createPool(ownerCtx, {
+        ...input,
+        paymentMode: "via_pool_account",
+        poolAccountType: AccountType.BankAccount,
+        poolBankAccountId: "bank-account",
+      })
+    ).rejects.toThrow("Pool bank account must belong to the pool owner");
+
+    expect(PoolRepo.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a pool account whose currency differs from the pool", async () => {
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({
+      data: { user: "owner-user", accountDetail: { currencyCode: CurrencyCode.EUR } },
+    } as never);
+    const ownerCtx = { ...ctx, loggedInUser: { id: "owner-user" } } as never;
+
+    await expect(
+      PoolService.createPool(ownerCtx, {
+        ...input,
+        paymentMode: "via_pool_account",
+        poolAccountType: AccountType.BankAccount,
+        poolBankAccountId: "bank-account",
+      })
+    ).rejects.toThrow("Pool bank account currency must match the pool currency");
+
     expect(PoolRepo.create).not.toHaveBeenCalled();
   });
 
@@ -83,7 +124,7 @@ describe("pool currency", () => {
       currencyCode: CurrencyCode.NGN,
       paymentMode: "direct_payment",
       noOfSlots: 2,
-      poolMembers: [{ role: "owner", member: { id: "owner-member" } }],
+      poolMembers: [{ role: "owner", member: { id: "owner-member", user: { id: "owner-user" } } }],
     } as never);
     vi.mocked(PoolSlotRepo.getAll).mockResolvedValue({
       data: [
@@ -107,5 +148,37 @@ describe("pool currency", () => {
     ).rejects.toThrow("Pool owner's slot account cannot be the same as the pool account");
 
     expect(PoolRepo.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      account: { user: "another-user", accountDetail: { currencyCode: CurrencyCode.NGN } },
+      message: "Pool bank account must belong to the pool owner",
+    },
+    {
+      account: { user: "owner-user", accountDetail: { currencyCode: CurrencyCode.EUR } },
+      message: "Pool bank account currency must match the pool currency",
+    },
+  ])("rejects invalid pool account details when editing: $message", async ({ account, message }) => {
+    vi.mocked(PoolRepo.getById).mockResolvedValue({
+      status: "initiated",
+      currencyCode: CurrencyCode.NGN,
+      paymentMode: "direct_payment",
+      noOfSlots: 2,
+      poolMembers: [{ role: "owner", member: { id: "owner-member", user: { id: "owner-user" } } }],
+    } as never);
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({ data: account } as never);
+
+    await expect(
+      PoolService.updatePool(ctx, "pool-id", {
+        ...input,
+        paymentMode: "via_pool_account",
+        poolAccountType: AccountType.BankAccount,
+        poolBankAccountId: "bank-account",
+      })
+    ).rejects.toThrow(message);
+
+    expect(PoolRepo.update).not.toHaveBeenCalled();
+    expect(PoolSlotRepo.getAll).not.toHaveBeenCalled();
   });
 });

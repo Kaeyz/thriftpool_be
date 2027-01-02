@@ -1,4 +1,4 @@
-import type { AccountType, CurrencyCode } from "@packages/core/enums";
+import type { CurrencyCode } from "@packages/core/enums";
 import { AppError, StatusCodes } from "@packages/core/res-config";
 import { transformIds } from "@packages/core/validation";
 import type { GetCommunityPoolQuery, GetPoolQuery, PoolInput, ValidatePoolOptions } from "../common/pool.dto";
@@ -9,12 +9,23 @@ import type { IPoolInput } from "../db/types/pool.types";
 import { PoolUtils } from "./pool.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
+import { BankAccountService } from "@/modules/bank-accounts";
 import { CommunityMemberService } from "@/modules/community-members";
 import { PoolInvoiceService } from "@/modules/invoices";
 import type { PoolInvoiceCreateInput } from "@/modules/invoices/common/invoice.dto";
 import { TrustScoreService } from "@/modules/trust-scores";
 
 export class PoolService {
+  private static async validatePoolBankAccount(ctx: Ctx, bankAccountId: string, ownerUserId: string, currencyCode: CurrencyCode) {
+    const { data: bankAccount } = await BankAccountService.getBankAccount(ctx, bankAccountId);
+    if (!bankAccount || bankAccount.user !== ownerUserId) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_bank_account_invalid);
+    }
+    if (bankAccount.accountDetail.currencyCode !== currencyCode) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_bank_account_currency_mismatch);
+    }
+  }
+
   static async getTrustScoringEnabled(ctx: Ctx, poolId: string) {
     const pool = await PoolRepo.getById(ctx, poolId);
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
@@ -54,9 +65,15 @@ export class PoolService {
       paymentDeadline: newPool.paymentDeadline,
     };
     if (newPool.paymentMode === "via_pool_account") {
+      if (!newPool.poolAccountType || !newPool.poolBankAccountId) {
+        throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_account_bank_account_required);
+      }
+      const ownerUserId = ctx.loggedInUser?.id;
+      if (!ownerUserId) throw new AppError(StatusCodes.UNAUTHORIZED, resp.pool_owner_only);
+      await PoolService.validatePoolBankAccount(ctx, newPool.poolBankAccountId, ownerUserId, newPool.currencyCode);
       poolInput.poolAccountInfo = {
-        accountType: newPool.poolAccountType as AccountType,
-        bankAccount: newPool?.poolBankAccountId as string,
+        accountType: newPool.poolAccountType,
+        bankAccount: newPool.poolBankAccountId,
       };
     }
 
@@ -115,25 +132,34 @@ export class PoolService {
 
     if (updateData.paymentMode === "via_pool_account") {
       const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
-      if (poolOwner?.member) {
-        const { data: poolSlots } = await PoolSlotRepo.getAll(ctx, {
-          poolId: id,
-          page: 1,
-          limit: pool.noOfSlots,
-        });
-        for (const poolSlot of poolSlots) {
-          if (poolSlot.slotOwner.member.id === poolOwner.member.id && poolSlot.paymentInfo?.bankAccount) {
-            PoolUtils.validatePoolOwnerSlotAccount(pool, poolOwner.member.id, poolSlot.paymentInfo.bankAccount.id, {
-              paymentMode: updateData.paymentMode,
-              poolBankAccountId: updateData.poolBankAccountId,
-            });
-          }
+      if (!poolOwner?.member) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_owner_not_found);
+      if (!updateData.poolAccountType || !updateData.poolBankAccountId) {
+        throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_account_bank_account_required);
+      }
+      await PoolService.validatePoolBankAccount(
+        ctx,
+        updateData.poolBankAccountId,
+        poolOwner.member.user.id,
+        updateData.currencyCode
+      );
+
+      const { data: poolSlots } = await PoolSlotRepo.getAll(ctx, {
+        poolId: id,
+        page: 1,
+        limit: pool.noOfSlots,
+      });
+      for (const poolSlot of poolSlots) {
+        if (poolSlot.slotOwner.member.id === poolOwner.member.id && poolSlot.paymentInfo?.bankAccount) {
+          PoolUtils.validatePoolOwnerSlotAccount(pool, poolOwner.member.id, poolSlot.paymentInfo.bankAccount.id, {
+            paymentMode: updateData.paymentMode,
+            poolBankAccountId: updateData.poolBankAccountId,
+          });
         }
       }
 
       poolInput.poolAccountInfo = {
-        accountType: updateData.poolAccountType as AccountType,
-        bankAccount: updateData?.poolBankAccountId as string,
+        accountType: updateData.poolAccountType,
+        bankAccount: updateData.poolBankAccountId,
       };
     }
 

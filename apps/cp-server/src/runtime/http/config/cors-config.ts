@@ -1,12 +1,13 @@
 import { getKeys } from "@/config/keys";
 
-const prodOrigins = ["https://thriftpool.com"];
+const { appEnv, webAppUrl, adminAppUrl } = getKeys();
 
 const testOrigins = [
   "http://localhost:3000",
   "http://localhost:4000",
   "https://staging-cp-api.up.railway.app",
-  "https://staging-cp-fe.up.railway.app",
+  webAppUrl,
+  adminAppUrl,
 ];
 
-export const allowedOrigins = getKeys().appEnv === "prod" ? prodOrigins : testOrigins;
+export const allowedOrigins = appEnv === "prod" ? [webAppUrl, adminAppUrl] : testOrigins;

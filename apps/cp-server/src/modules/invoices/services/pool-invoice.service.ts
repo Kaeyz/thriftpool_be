@@ -33,7 +33,7 @@ export class PoolInvoiceService {
       namespace: "web-app",
       type: "invoice_created",
       title: "Pool contribution due",
-      message: `A pool contribution of ${invoice.amount} ${invoice.currencyCode} is due by ${invoice.dueDate.toISOString()}.`,
+      message: `A pool contribution of ${invoice.amount} ${invoice.currencyCode} is due by ${InvoiceUtils.formatDueDate(invoice.dueDate)}.`,
       data: {
         invoiceId,
         poolId: invoice.invoiceData.pool,
@@ -170,7 +170,8 @@ export class PoolInvoiceService {
     memberId: string,
     position: number,
     accountType: AccountType,
-    bankAccountId: string
+    bankAccountId: string,
+    poolAccountReceiver?: { accountType: AccountType; bankAccountId: string }
   ) {
     const result = await InvoiceRepo.getAll(ctx, { type: "pool", poolId, memberId, page: 1, limit: 1 }, { paginate: false });
     let updatedCount = 0;
@@ -183,7 +184,9 @@ export class PoolInvoiceService {
         updateData.sender = { accountType, bankAccount: bankAccountId };
       }
       if (invoice.invoiceData.receiverMember.id === memberId && invoice.invoiceData.turnNumber === position) {
-        updateData.receiver = { accountType, bankAccount: bankAccountId };
+        updateData.receiver = poolAccountReceiver
+          ? { accountType: poolAccountReceiver.accountType, bankAccount: poolAccountReceiver.bankAccountId }
+          : { accountType, bankAccount: bankAccountId };
       }
       if (!updateData.sender && !updateData.receiver) continue;
 

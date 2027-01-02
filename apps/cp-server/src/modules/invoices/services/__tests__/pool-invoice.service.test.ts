@@ -44,6 +44,7 @@ describe("pool invoice service", () => {
       expect.objectContaining({
         userId: "payer-user",
         type: "invoice_created",
+        message: "A pool contribution of 25 NGN is due by March 1, 2026.",
         data: expect.objectContaining({ invoiceId: "invoice-1", poolId: "pool-1", turnNumber: 1 }),
       })
     );
@@ -140,5 +141,35 @@ describe("pool invoice service", () => {
       receiver: { accountType: "bank_account", bankAccount: "new-bank-account" },
     });
     expect(result.data).toBe(2);
+  });
+
+  it("keeps the pool account as receiver when the pool owner switches their slot account", async () => {
+    const ownerTurnInvoice = {
+      id: "owner-turn-invoice",
+      status: "pending",
+      invoiceData: {
+        senderMember: { id: "member-2" },
+        receiverMember: { id: "member-1" },
+        poolSlot: { id: "owner-slot" },
+        turnNumber: 2,
+      },
+    };
+    mocks.getAll.mockResolvedValue({ data: [ownerTurnInvoice], count: 1, page: 1, limit: 1 });
+    mocks.update.mockResolvedValue({ id: "updated-invoice" });
+
+    await PoolInvoiceService.updateOutstandingInvoicesForSlot(
+      {} as never,
+      "pool-1",
+      "owner-slot",
+      "member-1",
+      2,
+      "bank_account" as never,
+      "new-owner-slot-account",
+      { accountType: "bank_account" as never, bankAccountId: "pool-account" }
+    );
+
+    expect(mocks.update).toHaveBeenCalledWith(expect.anything(), "owner-turn-invoice", {
+      receiver: { accountType: "bank_account", bankAccount: "pool-account" },
+    });
   });
 });

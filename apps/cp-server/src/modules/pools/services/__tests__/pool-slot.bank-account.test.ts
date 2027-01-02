@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   updateSlot: vi.fn(),
   getPool: vi.fn(),
   validatePoolOwnerSlotAccount: vi.fn(),
+  getPoolAccountInfo: vi.fn(),
   getBankAccount: vi.fn(),
   getInvoicesForSlot: vi.fn(),
   updateOutstandingInvoicesForSlot: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("../pool.utils", () => ({
     validatePoolIdFromSlot: vi.fn(() => "pool-id"),
     validatePool: vi.fn((pool: unknown) => pool),
     validatePoolOwnerSlotAccount: mocks.validatePoolOwnerSlotAccount,
+    getPoolAccountInfo: mocks.getPoolAccountInfo,
     sanitizePoolSlot: vi.fn((slot: unknown) => slot),
   },
 }));
@@ -83,7 +85,8 @@ describe("PoolSlotService.switchBankAccount", () => {
       "member-id",
       2,
       "bank_account",
-      "new-bank-account"
+      "new-bank-account",
+      undefined
     );
     expect(mocks.createNotification).toHaveBeenCalledWith(
       ctx,
@@ -110,13 +113,38 @@ describe("PoolSlotService.switchBankAccount", () => {
     mocks.validatePoolOwnerSlotAccount.mockImplementation(() => {
       throw new Error("Pool owner's slot account cannot be the same as the pool account");
     });
-
     await expect(PoolSlotService.switchBankAccount(ctx, "slot-id", paymentInfo)).rejects.toThrow(
       "Pool owner's slot account cannot be the same as the pool account"
     );
 
     expect(mocks.getInvoicesForSlot).not.toHaveBeenCalled();
     expect(mocks.updateSlot).not.toHaveBeenCalled();
+  });
+
+  it("keeps the pool account as the receiver when the pool owner switches their slot account", async () => {
+    mocks.getPool.mockResolvedValue({
+      ...pool,
+      paymentMode: "via_pool_account",
+      poolMembers: [{ role: "owner", member: { id: "member-id", user: { id: "member-user" } } }],
+    });
+    mocks.getPoolAccountInfo.mockReturnValue({
+      member: "member-id",
+      accountType: "bank_account",
+      bankAccount: "pool-bank-account",
+    });
+
+    await PoolSlotService.switchBankAccount(ctx, "slot-id", paymentInfo);
+
+    expect(mocks.updateOutstandingInvoicesForSlot).toHaveBeenCalledWith(
+      ctx,
+      "pool-id",
+      "slot-id",
+      "member-id",
+      2,
+      "bank_account",
+      "new-bank-account",
+      { accountType: "bank_account", bankAccountId: "pool-bank-account" }
+    );
   });
 
   it("rejects a bank account that does not belong to the slot owner", async () => {

@@ -13,7 +13,7 @@ import { UserRepo } from "../db/user.repo";
 import { UserUtils } from "./user.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { CloudinaryService } from "@/lib/file-upload/cloudinary";
-import { emailService } from "@/lib/helpers/email";
+import { adminEmailService, emailService } from "@/lib/helpers/email";
 import { AssetService } from "@/modules/assets";
 import type { LoginInput, ResetPasswordInput } from "@/modules/auth/common/auth.dto";
 
@@ -55,7 +55,12 @@ export class UserService {
     user = await UserRepo.update(ctx, user.id, { token });
     if (!user) throw new AppError(StatusCodes.BAD_REQUEST, resp.USER_NOT_FOUND);
 
-    await emailService.send("forgotPassword", user.email.address, { name: "there", token: user.token.value });
+    const email = { name: "there", token: user.token.value };
+    if (ctx.requestSource === "admin-app") {
+      await adminEmailService.send("forgotPassword", user.email.address, email);
+    } else {
+      await emailService.send("forgotPassword", user.email.address, email);
+    }
     return { message: resp.TOKEN_SENT };
   }
 

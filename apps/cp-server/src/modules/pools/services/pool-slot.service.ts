@@ -15,6 +15,12 @@ import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
 import { TransactionService } from "@/modules/transactions";
 
 export class PoolSlotService {
+  private static validateSlotAccountCurrency(pool: PoolDoc, accountCurrencyCode: string) {
+    if (accountCurrencyCode !== pool.currencyCode) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_currency_mismatch);
+    }
+  }
+
   static async getPoolRecord(ctx: Ctx, id: string) {
     const data = await PoolRepo.getById(ctx, id);
     return { data, message: resp.pool_retrieved };
@@ -91,6 +97,7 @@ export class PoolSlotService {
       if (!bankAccount || bankAccount.user !== slotMember?.user.id) {
         throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
       }
+      PoolSlotService.validateSlotAccountCurrency(pool, bankAccount.accountDetail.currencyCode);
       PoolUtils.validatePoolOwnerSlotAccount(pool, newSlot.memberId, newSlot.bankAccountId);
 
       paymentInfo = { accountType: newSlot.accountType, bankAccount: newSlot.bankAccountId };
@@ -149,6 +156,7 @@ export class PoolSlotService {
       if (!bankAccount || bankAccount.user !== slotMember?.user.id) {
         throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
       }
+      PoolSlotService.validateSlotAccountCurrency(pool, bankAccount.accountDetail.currencyCode);
       PoolUtils.validatePoolOwnerSlotAccount(pool, slotData.memberId, slotData.bankAccountId);
 
       paymentInfo = { accountType: slotData.accountType, bankAccount: slotData.bankAccountId };
@@ -186,14 +194,16 @@ export class PoolSlotService {
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
     const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
     if (!poolOwner?.member) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_owner_not_found);
+    const poolAccountReceiver =
+      pool.paymentMode === "via_pool_account" && poolOwner.member.id === poolSlot.slotOwner.member.id
+        ? PoolUtils.getPoolAccountInfo(pool)
+        : undefined;
 
     const { data: bankAccount } = await BankAccountService.getBankAccount(ctx, paymentInfo.bankAccountId);
     if (!bankAccount || bankAccount.user !== poolSlot.slotOwner.member.user.id) {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
     }
-    if (bankAccount.accountDetail.currencyCode !== pool.currencyCode) {
-      throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_currency_mismatch);
-    }
+    PoolSlotService.validateSlotAccountCurrency(pool, bankAccount.accountDetail.currencyCode);
     PoolUtils.validatePoolOwnerSlotAccount(pool, poolSlot.slotOwner.member.id, paymentInfo.bankAccountId);
 
     const { data: invoices } = await PoolInvoiceService.getInvoicesForSlot(
@@ -226,7 +236,10 @@ export class PoolSlotService {
       poolSlot.slotOwner.member.id,
       poolSlot.position,
       paymentInfo.accountType,
-      paymentInfo.bankAccountId
+      paymentInfo.bankAccountId,
+      poolAccountReceiver
+        ? { accountType: poolAccountReceiver.accountType, bankAccountId: poolAccountReceiver.bankAccount }
+        : undefined
     );
 
     if (poolOwner.member.user.id !== poolSlot.slotOwner.member.user.id) {
@@ -290,6 +303,7 @@ export class PoolSlotService {
     const pool = await PoolRepo.getById(ctx, poolId);
     PoolUtils.validatePool(pool, { notFound: true, status: "initiated" });
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    PoolSlotService.validateSlotAccountCurrency(pool, bankAccount.accountDetail.currencyCode);
     PoolUtils.validatePoolOwnerSlotAccount(pool, poolSlot.slotOwner.member.id, paymentInfo.bankAccountId);
 
     poolSlot = await PoolSlotRepo.update(ctx, poolSlotId, {

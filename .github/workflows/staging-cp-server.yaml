@@ -55,7 +55,7 @@ jobs:
             "APP_ENV=test"
             "DEBUG_MODE=true"
             "HOST=https://staging-cp-api.up.railway.app"
-            "WEB_APP_BASE_URL=https://staging-cp-fe.up.railway.app"
+            "WEB_APP_BASE_URL=https://cp-fe-staging.up.railway.app"
             "ADMIN_APP_BASE_URL=https://admin-cp-fe-staging.up.railway.app"
             "MONGO_URI=${{ secrets.MONGO_URI_STAGING }}"
             "REDIS_URL=${{ secrets.REDIS_URL_STAGING }}"

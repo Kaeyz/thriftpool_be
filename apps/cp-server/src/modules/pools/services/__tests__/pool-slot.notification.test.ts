@@ -10,7 +10,7 @@ vi.mock("../../db/repo/pool.repo");
 vi.mock("../pool.utils", () => ({
   PoolUtils: {
     validatePoolIdFromSlot: () => "pool-id",
-    validatePool: vi.fn(),
+    validatePool: vi.fn((pool: unknown) => pool),
     validatePoolOwnerSlotAccount: vi.fn(),
     sanitizePoolSlot: (slot: unknown) => slot,
   },
@@ -24,7 +24,12 @@ const slot = {
   id: "slot-id",
   slotOwner: { member: { id: "member-id", user: { id: "member-user", firstName: "Jane", lastName: "Doe" } }, status: "pending" },
 };
-const pool = { id: "pool-id", name: "Savings", poolMembers: [{ role: "owner", member: { user: { id: "owner-user" } } }] };
+const pool = {
+  id: "pool-id",
+  name: "Savings",
+  currencyCode: "NGN",
+  poolMembers: [{ role: "owner", member: { user: { id: "owner-user" } } }],
+};
 
 describe("pool slot notifications", () => {
   beforeEach(() => {
@@ -33,7 +38,9 @@ describe("pool slot notifications", () => {
     vi.mocked(PoolSlotRepo.update).mockResolvedValue(slot as never);
     vi.mocked(PoolSlotRepo.getOtherSlotForMember).mockResolvedValue(null);
     vi.mocked(PoolRepo.getById).mockResolvedValue(pool as never);
-    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({ data: { user: "member-user" } } as never);
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({
+      data: { user: "member-user", accountDetail: { currencyCode: "NGN" } },
+    } as never);
   });
 
   it("notifies the slot owner when confirmation is requested", async () => {
@@ -65,6 +72,18 @@ describe("pool slot notifications", () => {
         message: expect.stringContaining(`Jane Doe ${decision}`),
       })
     );
+  });
+
+  it("rejects accepting a slot with an account in another currency", async () => {
+    vi.mocked(BankAccountService.getBankAccount).mockResolvedValue({
+      data: { user: "member-user", accountDetail: { currencyCode: "EUR" } },
+    } as never);
+
+    await expect(
+      PoolSlotService.userAcceptSlot(ctx, "slot-id", { accountType: "bank", bankAccountId: "bank-id" } as never)
+    ).rejects.toThrow("Bank account currency must match the pool currency");
+
+    expect(PoolSlotRepo.update).not.toHaveBeenCalled();
   });
 
   it("notifies the slot owner when the slot is revoked", async () => {

@@ -4,6 +4,15 @@ import type { ISInvoice, ValidateInvoiceOptions } from "./invoice.dto";
 import { INVOICE_NOT_FOUND } from "./invoice.res";
 
 export class InvoiceUtils {
+  static formatDueDate(date: Date): string {
+    return new Intl.DateTimeFormat("en", {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+      year: "numeric",
+    }).format(date);
+  }
+
   static sanitize(invoice: InvoiceDoc): ISInvoice {
     const obj = invoice.toJSON();
     delete obj.updatedAt;
