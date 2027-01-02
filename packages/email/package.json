@@ -8,6 +8,7 @@
 
   "scripts": {
     "build": "tsc -b",
+    "test": "vitest run",
     "dev": "email dev --dir=src/templates"
   },
   "devDependencies": {

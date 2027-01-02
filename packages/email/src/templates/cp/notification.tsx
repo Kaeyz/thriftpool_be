@@ -1,7 +1,6 @@
-import React from "react";
-import { Button, Text } from "react-email";
-import { CommunityEmailLayout } from "../../components/community-email-layout";
-import { communityEmailStyles } from "../../styles/community-styles";
+import { Button, Heading, Text } from "react-email";
+import { CommunityEmailLayout, type EmailLayoutDto } from "../../components/community-email-layout";
+import { communityEmailStyles as styles } from "../../styles/community-styles";
 
 export type NotificationEmailProps = {
   title: string;
@@ -9,16 +8,30 @@ export type NotificationEmailProps = {
   platformUrl?: string;
 };
 
-const NotificationEmail = ({ title, message, platformUrl }: NotificationEmailProps) => (
-  <CommunityEmailLayout>
-    <Text style={communityEmailStyles.h3}>{title}</Text>
-    <Text style={communityEmailStyles.paragraph}>{message}</Text>
+const NotificationEmail = ({
+  title,
+  message,
+  platformUrl,
+  audience,
+}: NotificationEmailProps & Pick<EmailLayoutDto, "audience">) => (
+  <CommunityEmailLayout audience={audience} preview={message}>
+    <Heading as="h1" style={styles.heading}>
+      {title}
+    </Heading>
+    <Text style={styles.paragraph}>{message}</Text>
     {platformUrl && (
-      <Button style={communityEmailStyles.button} href={platformUrl}>
-        Open platform
+      <Button href={platformUrl} style={styles.button}>
+        Open Thriftpool
       </Button>
     )}
+    <Text style={styles.note}>You can turn these emails off in your account’s notification settings.</Text>
   </CommunityEmailLayout>
 );
+
+NotificationEmail.PreviewProps = {
+  title: "Pool slot confirmation",
+  message: "Please confirm your slot in January pool.",
+  platformUrl: "https://thriftpool.com",
+} satisfies NotificationEmailProps;
 
 export default NotificationEmail;

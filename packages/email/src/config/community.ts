@@ -3,7 +3,7 @@ import PoolSlotStatus from "../templates/cp/community/pool-slot-status";
 
 export const communityEmailConfig = {
   MembersInvite: {
-    subject: "Invitation",
+    subject: "You’re invited to join a community on Thriftpool",
     component: MemberInvite,
   },
   PoolSlotStatus: {
