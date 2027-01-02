@@ -91,6 +91,7 @@ export class PoolSlotService {
       if (!bankAccount || bankAccount.user !== slotMember?.user.id) {
         throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
       }
+      PoolUtils.validatePoolOwnerSlotAccount(pool, newSlot.memberId, newSlot.bankAccountId);
 
       paymentInfo = { accountType: newSlot.accountType, bankAccount: newSlot.bankAccountId };
     }
@@ -148,6 +149,7 @@ export class PoolSlotService {
       if (!bankAccount || bankAccount.user !== slotMember?.user.id) {
         throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
       }
+      PoolUtils.validatePoolOwnerSlotAccount(pool, slotData.memberId, slotData.bankAccountId);
 
       paymentInfo = { accountType: slotData.accountType, bankAccount: slotData.bankAccountId };
     }
@@ -192,6 +194,7 @@ export class PoolSlotService {
     if (bankAccount.accountDetail.currencyCode !== pool.currencyCode) {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_currency_mismatch);
     }
+    PoolUtils.validatePoolOwnerSlotAccount(pool, poolSlot.slotOwner.member.id, paymentInfo.bankAccountId);
 
     const { data: invoices } = await PoolInvoiceService.getInvoicesForSlot(
       ctx,
@@ -286,6 +289,8 @@ export class PoolSlotService {
     const poolId = PoolUtils.validatePoolIdFromSlot(poolSlot);
     const pool = await PoolRepo.getById(ctx, poolId);
     PoolUtils.validatePool(pool, { notFound: true, status: "initiated" });
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    PoolUtils.validatePoolOwnerSlotAccount(pool, poolSlot.slotOwner.member.id, paymentInfo.bankAccountId);
 
     poolSlot = await PoolSlotRepo.update(ctx, poolSlotId, {
       slotOwner: { member: poolSlot.slotOwner.member.id, status: "approved" },

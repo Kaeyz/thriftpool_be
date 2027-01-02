@@ -114,6 +114,23 @@ export class PoolService {
     };
 
     if (updateData.paymentMode === "via_pool_account") {
+      const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
+      if (poolOwner?.member) {
+        const { data: poolSlots } = await PoolSlotRepo.getAll(ctx, {
+          poolId: id,
+          page: 1,
+          limit: pool.noOfSlots,
+        });
+        for (const poolSlot of poolSlots) {
+          if (poolSlot.slotOwner.member.id === poolOwner.member.id && poolSlot.paymentInfo?.bankAccount) {
+            PoolUtils.validatePoolOwnerSlotAccount(pool, poolOwner.member.id, poolSlot.paymentInfo.bankAccount.id, {
+              paymentMode: updateData.paymentMode,
+              poolBankAccountId: updateData.poolBankAccountId,
+            });
+          }
+        }
+      }
+
       poolInput.poolAccountInfo = {
         accountType: updateData.poolAccountType as AccountType,
         bankAccount: updateData?.poolBankAccountId as string,

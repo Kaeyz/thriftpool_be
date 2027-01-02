@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getById: vi.fn(),
   updateSlot: vi.fn(),
   getPool: vi.fn(),
+  validatePoolOwnerSlotAccount: vi.fn(),
   getBankAccount: vi.fn(),
   getInvoicesForSlot: vi.fn(),
   updateOutstandingInvoicesForSlot: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("../pool.utils", () => ({
   PoolUtils: {
     validatePoolIdFromSlot: vi.fn(() => "pool-id"),
     validatePool: vi.fn((pool: unknown) => pool),
+    validatePoolOwnerSlotAccount: mocks.validatePoolOwnerSlotAccount,
     sanitizePoolSlot: vi.fn((slot: unknown) => slot),
   },
 }));
@@ -58,6 +60,7 @@ const paymentInfo = { accountType: "bank_account", bankAccountId: "new-bank-acco
 describe("PoolSlotService.switchBankAccount", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.validatePoolOwnerSlotAccount.mockImplementation(() => undefined);
     mocks.getById.mockResolvedValue(slot);
     mocks.getPool.mockResolvedValue(pool);
     mocks.getBankAccount.mockResolvedValue({ data: { user: "member-user", accountDetail: { currencyCode: "NGN" } } });
@@ -101,6 +104,19 @@ describe("PoolSlotService.switchBankAccount", () => {
 
     expect(mocks.updateSlot).not.toHaveBeenCalled();
     expect(mocks.updateOutstandingInvoicesForSlot).not.toHaveBeenCalled();
+  });
+
+  it("rejects using the pool account for the pool owner's slot", async () => {
+    mocks.validatePoolOwnerSlotAccount.mockImplementation(() => {
+      throw new Error("Pool owner's slot account cannot be the same as the pool account");
+    });
+
+    await expect(PoolSlotService.switchBankAccount(ctx, "slot-id", paymentInfo)).rejects.toThrow(
+      "Pool owner's slot account cannot be the same as the pool account"
+    );
+
+    expect(mocks.getInvoicesForSlot).not.toHaveBeenCalled();
+    expect(mocks.updateSlot).not.toHaveBeenCalled();
   });
 
   it("rejects a bank account that does not belong to the slot owner", async () => {

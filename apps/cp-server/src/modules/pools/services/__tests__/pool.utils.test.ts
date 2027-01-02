@@ -74,3 +74,52 @@ describe("pool invoice creation", () => {
     expect(invoice.receiver.bankAccount).toBe("recipient-bank");
   });
 });
+
+describe("pool owner slot account validation", () => {
+  const pool = {
+    paymentMode: "via_pool_account",
+    poolMembers: [{ role: "owner", member: { id: "owner-member" } }],
+    poolAccountInfo: { bankAccount: { id: "pool-bank-account" } },
+  };
+
+  it("rejects the pool account as the pool owner's slot account", () => {
+    expect(() => PoolUtils.validatePoolOwnerSlotAccount(pool as never, "owner-member", "pool-bank-account")).toThrow(
+      "Pool owner's slot account cannot be the same as the pool account"
+    );
+  });
+
+  it("allows another account or a non-owner slot to use the account", () => {
+    expect(() => PoolUtils.validatePoolOwnerSlotAccount(pool as never, "owner-member", "other-bank-account")).not.toThrow();
+    expect(() => PoolUtils.validatePoolOwnerSlotAccount(pool as never, "another-member", "pool-bank-account")).not.toThrow();
+  });
+
+  it("checks a pool account proposed by an update", () => {
+    expect(() =>
+      PoolUtils.validatePoolOwnerSlotAccount(pool as never, "owner-member", "pool-bank-account", {
+        paymentMode: "via_pool_account",
+        poolBankAccountId: "pool-bank-account",
+      })
+    ).toThrow("Pool owner's slot account cannot be the same as the pool account");
+  });
+
+  it("prevents starting a pool when its owner slot already uses the pool account", () => {
+    const poolWithOwnerAccount = {
+      noOfSlots: 1,
+      paymentMode: "via_pool_account",
+      paymentInterval: "monthly",
+      paymentDeadline: { value: 1, unit: "day" },
+      poolMembers: [{ role: "owner", member: { id: "owner-member" } }],
+      poolAccountInfo: { accountType: "bank_account", bankAccount: { id: "pool-bank-account" } },
+    };
+    const ownerSlot = {
+      id: "slot-id",
+      position: 1,
+      slotOwner: { status: "approved", member: { id: "owner-member" } },
+      paymentInfo: { accountType: "bank_account", bankAccount: { id: "pool-bank-account" } },
+    };
+
+    expect(() => PoolUtils.createPoolStartPlan(poolWithOwnerAccount as never, [ownerSlot] as never)).toThrow(
+      "Pool owner's slot account cannot be the same as the pool account"
+    );
+  });
+});

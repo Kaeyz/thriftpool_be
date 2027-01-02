@@ -30,6 +30,7 @@ export const pool_slot_bank_account_updated = "Pool slot bank account updated";
 export const pool_slots_retrieved = "Pool slots retrieved";
 export const pool_slot_retrieved = "Pool slot retrieved";
 export const pool_slot_account_required = "Slot account type and bank account are required for the pool owner";
+export const pool_owner_slot_account_matches_pool_account = "Pool owner's slot account cannot be the same as the pool account";
 export const pool_owner_only = "Only the pool owner can perform this action";
 export const pool_turn_invoices_not_found = "No invoices exist for the active pool turn";
 export const pool_turn_invoices_unpaid = "All invoices for the active pool turn must be fully remitted before advancing";

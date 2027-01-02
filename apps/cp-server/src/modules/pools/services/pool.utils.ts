@@ -178,6 +178,14 @@ export class PoolUtils {
     }
 
     const poolAccountInfo = PoolUtils.getPoolAccountInfo(pool);
+    if (poolAccountInfo) {
+      for (const { slot } of scheduledSlots) {
+        PoolUtils.validatePoolOwnerSlotAccount(pool, slot.slotOwner.member.id, slot.paymentInfo.bankAccount.id, {
+          paymentMode: pool.paymentMode,
+          poolBankAccountId: poolAccountInfo.bankAccount,
+        });
+      }
+    }
 
     return {
       scheduledSlots,
@@ -202,6 +210,20 @@ export class PoolUtils {
 
   static isPoolOwner(pool: PoolDoc, memberId: string): boolean {
     return pool.poolMembers.some((poolMember) => poolMember.role === "owner" && poolMember.member.id === memberId);
+  }
+
+  static validatePoolOwnerSlotAccount(
+    pool: PoolDoc,
+    memberId: string,
+    slotBankAccountId: string,
+    options: { paymentMode?: PoolDoc["paymentMode"]; poolBankAccountId?: string } = {}
+  ): void {
+    const paymentMode = options.paymentMode ?? pool.paymentMode;
+    const poolBankAccountId = options.poolBankAccountId ?? pool.poolAccountInfo?.bankAccount?.id;
+
+    if (PoolUtils.isPoolOwner(pool, memberId) && paymentMode === "via_pool_account" && slotBankAccountId === poolBankAccountId) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_owner_slot_account_matches_pool_account);
+    }
   }
 
   static validatePoolIdFromSlot(poolSlot: PoolSlotDoc | null): string {

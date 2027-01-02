@@ -11,6 +11,7 @@ vi.mock("../pool.utils", () => ({
   PoolUtils: {
     validatePoolIdFromSlot: () => "pool-id",
     validatePool: vi.fn(),
+    validatePoolOwnerSlotAccount: vi.fn(),
     sanitizePoolSlot: (slot: unknown) => slot,
   },
 }));
