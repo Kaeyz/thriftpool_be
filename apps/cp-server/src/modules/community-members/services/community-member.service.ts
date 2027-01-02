@@ -11,6 +11,7 @@ import { CommunityMemberUtils } from "../common/community-member.utils";
 import { CommunityMemberRepo } from "../db/community-member.repo";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
+import { NotificationService } from "@/modules/notifications";
 import { UserService } from "@/modules/users";
 
 export class CommunityMemberService {
@@ -77,6 +78,15 @@ export class CommunityMemberService {
     member = await CommunityMemberRepo.update(ctx, memberId, { role: data.role });
     if (!member) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_MEMBER_NOT_UPDATED);
 
+    await NotificationService.createNotification(ctx, {
+      userId: member.user.id,
+      namespace: "web-app",
+      type: "community_member_role_updated",
+      title: "Community role updated",
+      message: `Your role in ${member.community.name} was changed to ${data.role}.`,
+      data: { communityId: member.community.id, memberId: member.id, role: data.role },
+    });
+
     return { data: CommunityMemberUtils.sanitize(member), message: resp.COMMUNITY_MEMBER_UPDATED };
   }
 
@@ -89,6 +99,15 @@ export class CommunityMemberService {
     member = await CommunityMemberRepo.update(ctx, memberId, { status: "suspended" });
     if (!member) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_MEMBER_NOT_UPDATED);
 
+    await NotificationService.createNotification(ctx, {
+      userId: member.user.id,
+      namespace: "web-app",
+      type: "community_member_suspended",
+      title: "Community access suspended",
+      message: `Your access to ${member.community.name} has been suspended.`,
+      data: { communityId: member.community.id, memberId: member.id, status: member.status },
+    });
+
     return { data: CommunityMemberUtils.sanitize(member), message: resp.COMMUNITY_MEMBER_SUSPENDED };
   }
 
@@ -100,6 +119,15 @@ export class CommunityMemberService {
 
     member = await CommunityMemberRepo.update(ctx, memberId, { status: "active" });
     if (!member) throw new AppError(StatusCodes.BAD_REQUEST, resp.COMMUNITY_MEMBER_NOT_UPDATED);
+
+    await NotificationService.createNotification(ctx, {
+      userId: member.user.id,
+      namespace: "web-app",
+      type: "community_member_reactivated",
+      title: "Community access restored",
+      message: `Your access to ${member.community.name} has been restored.`,
+      data: { communityId: member.community.id, memberId: member.id, status: member.status },
+    });
 
     return { data: CommunityMemberUtils.sanitize(member), message: resp.COMMUNITY_MEMBER_NOT_SUSPENDED };
   }

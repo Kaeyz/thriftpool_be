@@ -145,5 +145,13 @@ All current business notifications use the `web-app` namespace:
 | `pool_slot_rejected` | Pool owner | `poolId`, `poolSlotId`, `status: "rejected"` |
 | `pool_slot_revoked` | Slot owner | `poolId`, `poolSlotId`, `status: "revoked"` |
 | `community_invitation` | Registered invitee | `communityId`, `inviteId` |
+| `community_invitation_accepted` / `community_invitation_rejected` | Active community owners | `communityId`, `inviteId`, `status` |
+| `invoice_created` | Invoice sender | `invoiceId`, `poolId`, `poolSlotId`, `turnNumber`, `amount`, `currencyCode`, `dueDate` |
+| `transaction_approval_requested` | Invoice receiver | `transactionId`, `invoiceId`, `status` |
+| `transaction_approved` / `transaction_rejected` | Invoice sender | `transactionId`, `invoiceId`, `status` |
+| `community_member_role_updated` | Affected member | `communityId`, `memberId`, `role` |
+| `community_member_suspended` / `community_member_reactivated` | Affected member | `communityId`, `memberId`, `status` |
+| `bank_account_created` / `bank_account_details_updated` | Bank-account owner | `bankAccountId` |
 
 Use these IDs to navigate to the corresponding screen. Invitations to people without an account are sent directly by email.
+Bank-account notifications never include account details.

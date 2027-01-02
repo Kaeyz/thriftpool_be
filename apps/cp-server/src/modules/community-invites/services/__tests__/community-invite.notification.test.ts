@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CommunityInviteRepo } from "../../db/community-invite.repo";
 import { CommunityInviteService } from "../community-invite.service";
 import { emailService } from "@/lib/helpers/email";
+import { CommunityService } from "@/modules/communities";
+import { CommunityMemberService } from "@/modules/community-members";
 import { NotificationService } from "@/modules/notifications";
 import { UserService } from "@/modules/users";
 
@@ -10,8 +12,10 @@ vi.mock("@/config/keys", () => ({ getKeys: () => ({ webAppUrl: "https://app.exam
 vi.mock("@/lib/helpers/email", () => ({ emailService: { send: vi.fn() } }));
 vi.mock("@/modules/notifications", () => ({ NotificationService: { createNotification: vi.fn() } }));
 vi.mock("@/modules/users", () => ({ UserService: { getUserByEmail: vi.fn() } }));
-vi.mock("@/modules/communities", () => ({ CommunityService: {} }));
-vi.mock("@/modules/community-members", () => ({ CommunityMemberService: {} }));
+vi.mock("@/modules/communities", () => ({ CommunityService: { getCommunity: vi.fn() } }));
+vi.mock("@/modules/community-members", () => ({
+  CommunityMemberService: { createCommunityMember: vi.fn(), getCommunityMembers: vi.fn() },
+}));
 
 const ctx = { requestSource: "web-app", community: { id: "community-id", name: "Neighbors" } } as never;
 const invite = { id: "invite-id", emailAddress: "member@example.com", toJSON: () => ({ id: "invite-id" }) };
@@ -55,5 +59,45 @@ describe("community invitation notifications", () => {
     await expect(CommunityInviteService.createNewInvite(ctx, { emailAddress: invite.emailAddress })).rejects.toMatchObject({
       message: "Community invitation email failed",
     });
+  });
+
+  it.each(["accepted", "rejected"] as const)("notifies community owners when an invite is %s", async (status) => {
+    const processCtx = {
+      requestSource: "web-app",
+      loggedInUser: { id: "invitee-user", email: { address: invite.emailAddress } },
+    } as never;
+    vi.mocked(CommunityInviteRepo.getById).mockResolvedValue({
+      ...invite,
+      community: { id: "community-id", name: "Neighbors" },
+      user: { id: "invitee-user" },
+      status: "pending",
+    } as never);
+    vi.mocked(CommunityInviteRepo.update).mockResolvedValue({
+      ...invite,
+      community: { id: "community-id", name: "Neighbors" },
+      user: { id: "invitee-user" },
+      status,
+    } as never);
+    vi.mocked(CommunityMemberService.getCommunityMembers).mockResolvedValue({
+      data: { data: [{ user: { id: "owner-user" } }] },
+    } as never);
+    vi.mocked(CommunityService.getCommunity).mockResolvedValue({
+      data: { id: "community-id", name: "Neighbors" },
+    } as never);
+
+    await CommunityInviteService.processPendingInvite(processCtx, {
+      communityId: "community-id",
+      inviteId: "invite-id",
+      status,
+    });
+
+    expect(NotificationService.createNotification).toHaveBeenCalledWith(
+      processCtx,
+      expect.objectContaining({
+        userId: "owner-user",
+        type: `community_invitation_${status}`,
+        data: { communityId: "community-id", inviteId: "invite-id", status },
+      })
+    );
   });
 });

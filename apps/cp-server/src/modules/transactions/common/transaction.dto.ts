@@ -19,3 +19,5 @@ export type TransactionStatus = z.infer<typeof TransactionStatusSchema>;
 export type GetTransactionsQuery = z.infer<typeof TransactionsQueryInputSchema>;
 export type GetMyTransactionsQuery = z.infer<typeof MyTransactionsQueryInputSchema>;
 export type ValidateTransactionOptions = { notFound?: true; status?: TransactionStatus };
+export type TransactionProofValidation =
+  { status: false; message: string } | { status: true; message: string; receiverUserId: string; invoiceId: string };

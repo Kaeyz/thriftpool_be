@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   applyInvoiceRemittance: vi.fn(),
   recordTransaction: vi.fn(),
   sanitize: vi.fn((transaction) => transaction),
+  createNotification: vi.fn(),
   getScoreRecord: vi.fn(),
   recordContribution: vi.fn(),
 }));
@@ -66,6 +67,9 @@ vi.mock("@/modules/trust-scores", () => ({
     recordContribution: mocks.recordContribution,
   },
 }));
+vi.mock("@/modules/notifications", () => ({
+  NotificationService: { createNotification: mocks.createNotification },
+}));
 import { TransactionService } from "../transaction.service";
 
 const invoice = {
@@ -75,8 +79,8 @@ const invoice = {
   status: "partially_paid",
   currencyCode: "NGN",
   invoiceData: {
-    senderMember: { id: "sender-member" },
-    receiverMember: { id: "receiver-member" },
+    senderMember: { id: "sender-member", user: { id: "sender-user" } },
+    receiverMember: { id: "receiver-member", user: { id: "receiver-user" } },
   },
   sender: {
     accountType: "bank_account",
@@ -116,6 +120,29 @@ describe("TransactionService", () => {
       })
     );
     expect(result.data).toBe(transaction);
+  });
+
+  it("notifies the receiver when a registered payment is ready for approval", async () => {
+    const transaction = { id: "transaction-1", status: "pending_approval" };
+    mocks.getPoolInvoice.mockResolvedValue({
+      data: { ...invoice, receiver: { ...invoice.receiver, accountType: "cash" } },
+    });
+    mocks.getUnsettledAmountByInvoice.mockResolvedValue(0);
+    mocks.create.mockResolvedValue(transaction);
+
+    await TransactionService.registerTransaction({ communityMember: { id: "sender-member" } } as never, {
+      invoice: "invoice-1",
+      amount: 25,
+    });
+
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: "receiver-user",
+        type: "transaction_approval_requested",
+        data: { transactionId: "transaction-1", invoiceId: "invoice-1", status: "pending_approval" },
+      })
+    );
   });
 
   it("rounds the remaining invoice balance to two decimal places", async () => {
@@ -160,6 +187,14 @@ describe("TransactionService", () => {
       "transaction-1",
       "awaiting_proof",
       expect.objectContaining({ proof: "proof-1", submittedAt: expect.any(Date) })
+    );
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: "receiver-user",
+        type: "transaction_approval_requested",
+        data: expect.objectContaining({ transactionId: "transaction-1", invoiceId: "invoice-1" }),
+      })
     );
   });
 
@@ -263,7 +298,39 @@ describe("TransactionService", () => {
 
     expect(mocks.applyInvoiceRemittance).toHaveBeenCalledWith(expect.anything(), "invoice-1", "transaction-1", 30);
     expect(mocks.recordTransaction).toHaveBeenCalledWith(expect.anything(), completed);
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: "sender-user",
+        type: "transaction_approved",
+        data: { transactionId: "transaction-1", invoiceId: "invoice-1", status: "completed" },
+      })
+    );
     expect(mocks.recordContribution).not.toHaveBeenCalled();
+  });
+
+  it("notifies the payer when their payment is rejected", async () => {
+    mocks.getById.mockResolvedValue({
+      id: "transaction-1",
+      invoice: "invoice-1",
+      status: "pending_approval",
+    });
+    mocks.getPoolInvoice.mockResolvedValue({ data: invoice });
+    mocks.updateByStatus.mockResolvedValue({ id: "transaction-1", status: "rejected" });
+
+    await TransactionService.decideTransaction({ communityMember: { id: "receiver-member" } } as never, "transaction-1", {
+      decision: "reject",
+      rejectionReason: "Invalid proof",
+    });
+
+    expect(mocks.createNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: "sender-user",
+        type: "transaction_rejected",
+        data: { transactionId: "transaction-1", invoiceId: "invoice-1", status: "rejected" },
+      })
+    );
   });
 
   it.each([

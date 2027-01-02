@@ -103,6 +103,25 @@ export class CommunityInviteService {
         userId: invite.user.id,
       });
 
+    const { data: owners } = await CommunityMemberService.getCommunityMembers(ctx, {
+      communityId: invite.community.id,
+      role: "owner",
+      status: "active",
+      page: 1,
+      limit: 100,
+    });
+    for (const owner of owners.data) {
+      if (owner.user.id === loggedInUser.id) continue;
+      await NotificationService.createNotification(ctx, {
+        userId: owner.user.id,
+        namespace: "web-app",
+        type: `community_invitation_${invite.status}`,
+        title: "Community invitation update",
+        message: `The invitation to ${invite.emailAddress} was ${invite.status}.`,
+        data: { communityId: invite.community.id, inviteId: invite.id, status: invite.status },
+      });
+    }
+
     return { data: CommunityInviteUtils.sanitize(invite), message: resp.COMMUNITY_INVITE_UPDATED };
   }
 }

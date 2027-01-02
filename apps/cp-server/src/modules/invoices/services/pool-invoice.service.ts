@@ -1,14 +1,43 @@
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { PoolInvoiceCreateInput, PoolInvoiceInput } from "../common/invoice.dto";
+import type { InvoiceNotificationData, PoolInvoiceCreateInput, PoolInvoiceInput } from "../common/invoice.dto";
 import * as resp from "../common/invoice.res";
 import { InvoiceUtils } from "../common/invoice.utils";
 import { InvoiceRepo } from "../db/repo/invoice.repo";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { CommunityMemberService } from "@/modules/community-members";
+import { NotificationService } from "@/modules/notifications";
 import { PoolSlotService } from "@/modules/pools";
 import type { PoolSlotDoc } from "@/modules/pools/db/types/pool-slot.types";
 import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
 
 export class PoolInvoiceService {
+  private static async notifyInvoiceSender(
+    ctx: Ctx,
+    invoiceId: string,
+    invoice: InvoiceNotificationData,
+    senderMemberId: string
+  ) {
+    const { data: senderMember } = await CommunityMemberService.getCommunityMemberById(ctx, senderMemberId);
+    if (!senderMember) throw new AppError(StatusCodes.NOT_FOUND, "Invoice sender not found");
+
+    await NotificationService.createNotification(ctx, {
+      userId: senderMember.user.id,
+      namespace: "web-app",
+      type: "invoice_created",
+      title: "Pool contribution due",
+      message: `A pool contribution of ${invoice.amount} ${invoice.currencyCode} is due by ${invoice.dueDate.toISOString()}.`,
+      data: {
+        invoiceId,
+        poolId: invoice.invoiceData.pool,
+        poolSlotId: invoice.invoiceData.poolSlot,
+        turnNumber: invoice.invoiceData.turnNumber,
+        amount: invoice.amount,
+        currencyCode: invoice.currencyCode,
+        dueDate: invoice.dueDate.toISOString(),
+      },
+    });
+  }
+
   private static getInvoiceParties(poolSlot: PoolSlotDoc, pool: PoolDoc) {
     const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
     if (!poolOwner) throw new AppError(StatusCodes.NOT_FOUND, resp.POOL_OWNER_NOT_FOUND);
@@ -31,6 +60,13 @@ export class PoolInvoiceService {
     const { data: pool } = await PoolSlotService.getPoolRecord(ctx, poolSlot.pool.id);
     if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.POOL_NOT_FOUND);
     const { sender, receiver, senderMember, receiverMember } = PoolInvoiceService.getInvoiceParties(poolSlot, pool);
+    const existingInvoices = await InvoiceRepo.getAll(ctx, {
+      type: "pool",
+      poolSlotId,
+      turnNumber: poolSlot.position,
+      page: 1,
+      limit: 1,
+    });
     const invoice = await InvoiceRepo.createForPoolSlotTurn(ctx, {
       type: "pool",
       invoiceData: { pool: pool.id, poolSlot: poolSlotId, turnNumber: poolSlot.position, senderMember, receiverMember },
@@ -43,6 +79,19 @@ export class PoolInvoiceService {
       dueDate: new Date(poolSlot.cycleState.endDate),
     });
     if (!invoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.INVOICE_NOT_CREATED);
+    if (existingInvoices.count === 0) {
+      await PoolInvoiceService.notifyInvoiceSender(
+        ctx,
+        invoice.id,
+        {
+          invoiceData: { pool: pool.id, poolSlot: poolSlotId, turnNumber: poolSlot.position },
+          amount: pool.amount,
+          currencyCode: pool.currencyCode,
+          dueDate: new Date(poolSlot.cycleState.endDate),
+        },
+        senderMember
+      );
+    }
     return { data: InvoiceUtils.sanitize(invoice), message: resp.INVOICE_CREATED };
   }
 
@@ -57,15 +106,26 @@ export class PoolInvoiceService {
     });
     const invoice = await InvoiceRepo.getById(ctx, created.id);
     if (!invoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.INVOICE_NOT_CREATED);
+    await PoolInvoiceService.notifyInvoiceSender(ctx, invoice.id, data, senderMember);
     return { data: InvoiceUtils.sanitize(invoice), message: resp.INVOICE_CREATED };
   }
 
   static async createPoolStartInvoices(ctx: Ctx, invoices: PoolInvoiceCreateInput[]) {
     const ids: string[] = [];
     for (const data of invoices) {
+      const existingInvoices = await InvoiceRepo.getAll(ctx, {
+        type: "pool",
+        poolSlotId: data.invoiceData.poolSlot,
+        turnNumber: data.invoiceData.turnNumber,
+        page: 1,
+        limit: 1,
+      });
       const invoice = await InvoiceRepo.createForPoolSlotTurn(ctx, data);
       if (!invoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.INVOICE_NOT_CREATED);
       ids.push(invoice.id);
+      if (existingInvoices.count === 0) {
+        await PoolInvoiceService.notifyInvoiceSender(ctx, invoice.id, data, data.invoiceData.senderMember);
+      }
     }
     return { data: ids, message: resp.INVOICE_CREATED };
   }

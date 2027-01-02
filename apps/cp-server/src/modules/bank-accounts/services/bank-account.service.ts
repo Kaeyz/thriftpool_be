@@ -4,6 +4,7 @@ import * as resp from "../common/bank-account.res";
 import { BankAccountRepo } from "../db/bank-account.repo";
 import { validateBankAccountOptions, BankAccountUtils } from "./bank-account.utils";
 import type { Ctx } from "@/lib/ctx/ctx.types";
+import { NotificationService } from "@/modules/notifications";
 
 export class BankAccountService {
   static async createBankAccount(ctx: Ctx, newAccount: BankAccountInput) {
@@ -17,6 +18,15 @@ export class BankAccountService {
       user: userId,
       accountDetail: newAccount.accountDetail,
       accountHash,
+    });
+
+    await NotificationService.createNotification(ctx, {
+      userId,
+      namespace: "web-app",
+      type: "bank_account_created",
+      title: "Bank account added",
+      message: "A bank account was added to your profile.",
+      data: { bankAccountId: bankAccount.id },
     });
 
     return { data: BankAccountUtils.sanitize(bankAccount), message: resp.BANK_ACCOUNT_CREATED };
@@ -52,6 +62,14 @@ export class BankAccountService {
     });
 
     if (!bankAccount) throw new AppError(StatusCodes.BAD_REQUEST, resp.BANK_ACCOUNT_NOT_UPDATED);
+    await NotificationService.createNotification(ctx, {
+      userId: ctx.loggedInUser?.id || "",
+      namespace: "web-app",
+      type: "bank_account_details_updated",
+      title: "Bank account details changed",
+      message: "Your bank account details were changed. If you didn't make this change, contact support.",
+      data: { bankAccountId: bankAccount.id },
+    });
     return { data: BankAccountUtils.sanitize(bankAccount), message: resp.BANK_ACCOUNT_UPDATED };
   }
 }

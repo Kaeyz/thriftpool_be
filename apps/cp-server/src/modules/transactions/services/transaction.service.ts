@@ -6,6 +6,7 @@ import type {
   GetMyTransactionsQuery,
   TransactionDecisionInput,
   TransactionInput,
+  TransactionProofValidation,
   TransactionRegistrationInput,
   ValidateTransactionOptions,
 } from "../common/transaction.dto";
@@ -16,6 +17,7 @@ import type { Ctx } from "@/lib/ctx/ctx.types";
 import { BankAccountHistoryService } from "@/modules/bank-account-history";
 import { CommunityMemberService } from "@/modules/community-members";
 import { InvoiceService, PoolInvoiceService } from "@/modules/invoices";
+import { NotificationService } from "@/modules/notifications";
 import { PoolService } from "@/modules/pools";
 import { TrustScoreService } from "@/modules/trust-scores";
 
@@ -52,6 +54,17 @@ export class TransactionService {
       ...(!requiresProof ? { submittedAt: new Date() } : {}),
       ...(data.reference ? { reference: data.reference } : {}),
     });
+
+    if (transaction.status === "pending_approval") {
+      await NotificationService.createNotification(ctx, {
+        userId: invoice.invoiceData.receiverMember.user.id,
+        namespace: "web-app",
+        type: "transaction_approval_requested",
+        title: "Payment needs review",
+        message: "A member submitted a payment for your review.",
+        data: { transactionId: transaction.id, invoiceId: invoice.id, status: transaction.status },
+      });
+    }
 
     return { data: TransactionUtils.sanitize(transaction), message: resp.TRANSACTION_CREATED };
   }
@@ -131,6 +144,14 @@ export class TransactionService {
         rejectionReason: decision.rejectionReason,
       });
       if (!rejected) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_NOT_PENDING_APPROVAL);
+      await NotificationService.createNotification(ctx, {
+        userId: invoice.invoiceData.senderMember.user.id,
+        namespace: "web-app",
+        type: "transaction_rejected",
+        title: "Payment rejected",
+        message: "Your payment was rejected.",
+        data: { transactionId: rejected.id, invoiceId: invoice.id, status: rejected.status },
+      });
       return { data: TransactionUtils.sanitize(rejected), message: resp.TRANSACTION_DECISION_SAVED };
     }
 
@@ -183,10 +204,18 @@ export class TransactionService {
 
     const sanitizedTransaction = TransactionUtils.sanitize(completed);
     await BankAccountHistoryService.recordTransaction(ctx, sanitizedTransaction);
+    await NotificationService.createNotification(ctx, {
+      userId: invoice.invoiceData.senderMember.user.id,
+      namespace: "web-app",
+      type: "transaction_approved",
+      title: "Payment approved",
+      message: "Your payment was approved.",
+      data: { transactionId: completed.id, invoiceId: invoice.id, status: completed.status },
+    });
     return { data: sanitizedTransaction, message: resp.TRANSACTION_DECISION_SAVED };
   }
 
-  static async validateProofUpload(ctx: Ctx, transactionId: string) {
+  static async validateProofUpload(ctx: Ctx, transactionId: string): Promise<TransactionProofValidation> {
     const transaction = await TransactionRepo.getById(ctx, transactionId);
     if (!transaction) return { status: false, message: resp.TRANSACTION_NOT_FOUND };
     if (transaction.status !== "awaiting_proof") {
@@ -202,7 +231,12 @@ export class TransactionService {
       return { status: false, message: resp.TRANSACTION_SENDER_ONLY };
     }
 
-    return { status: true, message: "Valid transaction proof upload" };
+    return {
+      status: true,
+      message: "Valid transaction proof upload",
+      receiverUserId: invoice.invoiceData.receiverMember.user.id,
+      invoiceId: invoice.id,
+    };
   }
 
   static async submitTransactionProof(ctx: Ctx, transactionId: string, proof: string) {
@@ -215,6 +249,14 @@ export class TransactionService {
       submittedAt: new Date(),
     });
     if (!transaction) throw new AppError(StatusCodes.BAD_REQUEST, resp.TRANSACTION_PROOF_NOT_ALLOWED);
+    await NotificationService.createNotification(ctx, {
+      userId: validation.receiverUserId,
+      namespace: "web-app",
+      type: "transaction_approval_requested",
+      title: "Payment proof needs review",
+      message: "A member submitted payment proof for your review.",
+      data: { transactionId: transaction.id, invoiceId: validation.invoiceId, status: transaction.status },
+    });
     return { data: TransactionUtils.sanitize(transaction), message: resp.TRANSACTION_PROOF_UPLOADED };
   }
 
