@@ -50,6 +50,7 @@ const pool = {
   id: "pool-id",
   name: "Savings",
   status: "ongoing",
+  currencyCode: "NGN",
   poolMembers: [{ role: "owner", member: { user: { id: "owner-user" } } }],
 };
 const paymentInfo = { accountType: "bank_account", bankAccountId: "new-bank-account" } as never;
@@ -59,7 +60,7 @@ describe("PoolSlotService.switchBankAccount", () => {
     vi.clearAllMocks();
     mocks.getById.mockResolvedValue(slot);
     mocks.getPool.mockResolvedValue(pool);
-    mocks.getBankAccount.mockResolvedValue({ data: { user: "member-user" } });
+    mocks.getBankAccount.mockResolvedValue({ data: { user: "member-user", accountDetail: { currencyCode: "NGN" } } });
     mocks.getInvoicesForSlot.mockResolvedValue({ data: [{ id: "invoice-1" }] });
     mocks.hasUnsettledTransactionsForInvoices.mockResolvedValue({ data: false });
     mocks.updateSlot.mockResolvedValue(slot);
@@ -103,12 +104,27 @@ describe("PoolSlotService.switchBankAccount", () => {
   });
 
   it("rejects a bank account that does not belong to the slot owner", async () => {
-    mocks.getBankAccount.mockResolvedValue({ data: { user: "another-user" } });
+    mocks.getBankAccount.mockResolvedValue({
+      data: { user: "another-user", accountDetail: { currencyCode: "NGN" } },
+    });
 
     await expect(PoolSlotService.switchBankAccount(ctx, "slot-id", paymentInfo)).rejects.toThrow(
       "Bank account must belong to the slot owner"
     );
 
+    expect(mocks.updateSlot).not.toHaveBeenCalled();
+  });
+
+  it("rejects a bank account whose currency does not match the pool", async () => {
+    mocks.getBankAccount.mockResolvedValue({
+      data: { user: "member-user", accountDetail: { currencyCode: "EUR" } },
+    });
+
+    await expect(PoolSlotService.switchBankAccount(ctx, "slot-id", paymentInfo)).rejects.toThrow(
+      "Bank account currency must match the pool currency"
+    );
+
+    expect(mocks.getInvoicesForSlot).not.toHaveBeenCalled();
     expect(mocks.updateSlot).not.toHaveBeenCalled();
   });
 

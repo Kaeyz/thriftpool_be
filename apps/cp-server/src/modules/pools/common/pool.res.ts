@@ -42,4 +42,5 @@ export const pool_owner_not_found = "Pool owner not found";
 export const pool_slot_not_owned = "Pool slot is not assigned to the current user";
 export const pool_slot_pending_transactions = "Resolve all pending transactions for this slot before switching its bank account";
 export const slot_bank_account_invalid = "Bank account must belong to the slot owner";
+export const slot_bank_account_currency_mismatch = "Bank account currency must match the pool currency";
 export const no_slot_owner = "Pool slot owner not assigned";

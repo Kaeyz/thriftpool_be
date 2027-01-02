@@ -209,7 +209,7 @@
  *     security:
  *       - AuthToken: []
  *       - CommunityKey: []
- *     description: Available to the assigned slot owner. Blocks while any related payment is pending, awaiting proof, or awaiting approval. Updates unpaid invoices to use the new bank account.
+ *     description: Available to the assigned slot owner. The bank account must belong to the slot owner and match the pool currency. Blocks while any related payment is pending, awaiting proof, or awaiting approval. Updates unpaid invoices to use the new bank account.
  *     parameters:
  *       - in: path
  *         name: id

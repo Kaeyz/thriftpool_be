@@ -189,6 +189,9 @@ export class PoolSlotService {
     if (!bankAccount || bankAccount.user !== poolSlot.slotOwner.member.user.id) {
       throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
     }
+    if (bankAccount.accountDetail.currencyCode !== pool.currencyCode) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_currency_mismatch);
+    }
 
     const { data: invoices } = await PoolInvoiceService.getInvoicesForSlot(
       ctx,
