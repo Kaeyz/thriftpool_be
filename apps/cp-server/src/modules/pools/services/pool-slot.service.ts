@@ -9,8 +9,10 @@ import type { Ctx } from "@/lib/ctx/ctx.types";
 import { assertPlanLimit } from "@/lib/helpers/subscription-limits";
 import { BankAccountService } from "@/modules/bank-accounts";
 import { CommunityMemberService } from "@/modules/community-members";
+import { PoolInvoiceService } from "@/modules/invoices";
 import { NotificationService } from "@/modules/notifications";
 import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
+import { TransactionService } from "@/modules/transactions";
 
 export class PoolSlotService {
   static async getPoolRecord(ctx: Ctx, id: string) {
@@ -167,6 +169,72 @@ export class PoolSlotService {
     }
 
     return { data: PoolUtils.sanitizePoolSlot(poolSlot), message: resp.pool_slot_updated };
+  }
+
+  static async switchBankAccount(ctx: Ctx, poolSlotId: string, paymentInfo: PoolSlotPaymentInput) {
+    const poolSlot = await PoolSlotRepo.getById(ctx, poolSlotId);
+    if (!poolSlot) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_slot_not_found);
+    if (poolSlot.slotOwner?.member?.id !== ctx.communityMember?.id) {
+      throw new AppError(StatusCodes.UNAUTHORIZED, resp.pool_slot_not_owned);
+    }
+
+    const poolId = PoolUtils.validatePoolIdFromSlot(poolSlot);
+    const pool = await PoolRepo.getById(ctx, poolId);
+    PoolUtils.validatePool(pool, { notFound: true, status: "ongoing" });
+    if (!pool) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_not_found);
+    const poolOwner = pool.poolMembers.find((poolMember) => poolMember.role === "owner");
+    if (!poolOwner?.member) throw new AppError(StatusCodes.NOT_FOUND, resp.pool_owner_not_found);
+
+    const { data: bankAccount } = await BankAccountService.getBankAccount(ctx, paymentInfo.bankAccountId);
+    if (!bankAccount || bankAccount.user !== poolSlot.slotOwner.member.user.id) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.slot_bank_account_invalid);
+    }
+
+    const { data: invoices } = await PoolInvoiceService.getInvoicesForSlot(
+      ctx,
+      poolId,
+      poolSlotId,
+      poolSlot.slotOwner.member.id,
+      poolSlot.position
+    );
+    const { data: hasUnsettledTransactions } = await TransactionService.hasUnsettledTransactionsForInvoices(
+      ctx,
+      invoices.map((invoice) => invoice.id)
+    );
+    if (hasUnsettledTransactions) {
+      throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_slot_pending_transactions);
+    }
+
+    const updatedSlot = await PoolSlotRepo.update(ctx, poolSlotId, {
+      paymentInfo: {
+        accountType: paymentInfo.accountType,
+        bankAccount: paymentInfo.bankAccountId,
+      },
+    });
+    if (!updatedSlot) throw new AppError(StatusCodes.BAD_REQUEST, resp.pool_slot_not_updated);
+
+    await PoolInvoiceService.updateOutstandingInvoicesForSlot(
+      ctx,
+      poolId,
+      poolSlotId,
+      poolSlot.slotOwner.member.id,
+      poolSlot.position,
+      paymentInfo.accountType,
+      paymentInfo.bankAccountId
+    );
+
+    if (poolOwner.member.user.id !== poolSlot.slotOwner.member.user.id) {
+      await NotificationService.createNotification(ctx, {
+        userId: poolOwner.member.user.id,
+        namespace: "web-app",
+        type: "pool_slot_bank_account_updated",
+        title: "Pool member changed bank account",
+        message: `A member changed the bank account for their slot in ${pool.name}.`,
+        data: { poolId, poolSlotId },
+      });
+    }
+
+    return { data: PoolUtils.sanitizePoolSlot(updatedSlot), message: resp.pool_slot_bank_account_updated };
   }
 
   static async confirmPoolSlot(ctx: Ctx, poolSlotId: string) {

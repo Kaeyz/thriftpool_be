@@ -144,6 +144,7 @@ All current business notifications use the `web-app` namespace:
 | `pool_slot_accepted` | Pool owner | `poolId`, `poolSlotId`, `status: "approved"` |
 | `pool_slot_rejected` | Pool owner | `poolId`, `poolSlotId`, `status: "rejected"` |
 | `pool_slot_revoked` | Slot owner | `poolId`, `poolSlotId`, `status: "revoked"` |
+| `pool_slot_bank_account_updated` | Pool owner | `poolId`, `poolSlotId` |
 | `community_invitation` | Registered invitee | `communityId`, `inviteId` |
 | `community_invitation_accepted` / `community_invitation_rejected` | Active community owners | `communityId`, `inviteId`, `status` |
 | `invoice_created` | Invoice sender | `invoiceId`, `poolId`, `poolSlotId`, `turnNumber`, `amount`, `currencyCode`, `dueDate` |

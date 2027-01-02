@@ -14,5 +14,6 @@ export const TRANSACTION_INVOICE_NOT_PAYABLE = "Invoice is not payable";
 export const TRANSACTION_DECISION_SAVED = "Transaction decision saved";
 export const TRANSACTION_PROOF_UPLOADED = "Transaction proof uploaded";
 export const TRANSACTIONS_RETRIEVED = "Transactions retrieved";
+export const TRANSACTION_UNSETTLED_STATUS_CHECKED = "Unsettled transaction status checked";
 export const MY_TRANSACTIONS_RETRIEVED = "My transactions retrieved";
 export const TRANSACTION_RETRIEVED = "Transaction retrieved";

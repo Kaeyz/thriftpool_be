@@ -55,6 +55,21 @@ export class TransactionRepo {
     return transactions.reduce((total, transaction) => total + transaction.amount, 0);
   }
 
+  static async hasUnsettledByInvoiceIds(ctx: Ctx, invoiceIds: string[]): Promise<boolean> {
+    const normalizedInvoiceIds = transformIds(invoiceIds);
+    if (normalizedInvoiceIds.length === 0) return false;
+
+    const transaction = await Transaction.findOne(
+      {
+        invoice: { $in: normalizedInvoiceIds },
+        status: { $in: ["pending", "awaiting_proof", "pending_approval"] },
+      },
+      { _id: 1 },
+      { session: ctx?.session }
+    );
+    return transaction !== null;
+  }
+
   static updateByStatus(
     ctx: Ctx,
     id: string,

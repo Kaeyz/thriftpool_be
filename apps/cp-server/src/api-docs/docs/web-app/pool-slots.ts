@@ -202,6 +202,39 @@
 
 /**
  * @swagger
+ * /pool-slots/{id}/bank-account:
+ *   put:
+ *     summary: Switch the bank account for an ongoing pool slot
+ *     tags: [Pool Slots]
+ *     security:
+ *       - AuthToken: []
+ *       - CommunityKey: []
+ *     description: Available to the assigned slot owner. Blocks while any related payment is pending, awaiting proof, or awaiting approval. Updates unpaid invoices to use the new bank account.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             $ref: '#/components/schemas/PoolSlotPaymentInput'
+ *     responses:
+ *       200:
+ *         description: Success
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               $ref: '#/components/schemas/PoolSlot'
+ */
+
+/**
+ * @swagger
  * /pool-slots/{id}/reject:
  *   put:
  *     summary: Reject a pending pool slot

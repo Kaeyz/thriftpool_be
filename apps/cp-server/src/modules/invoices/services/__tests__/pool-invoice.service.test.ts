@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createForPoolSlotTurn: vi.fn(),
   getAll: vi.fn(),
+  update: vi.fn(),
   getCommunityMemberById: vi.fn(),
   createNotification: vi.fn(),
 }));
 vi.mock("../../db/repo/invoice.repo", () => ({
-  InvoiceRepo: { createForPoolSlotTurn: mocks.createForPoolSlotTurn, getAll: mocks.getAll },
+  InvoiceRepo: { createForPoolSlotTurn: mocks.createForPoolSlotTurn, getAll: mocks.getAll, update: mocks.update },
 }));
 vi.mock("@/modules/pools", () => ({ PoolSlotService: {} }));
 vi.mock("@/modules/community-members", () => ({
@@ -57,5 +58,87 @@ describe("pool invoice service", () => {
       { paginate: false }
     );
     expect(result.data).toEqual([{ id: "invoice-1", status: "pending" }]);
+  });
+
+  it("finds invoices where the slot is either the payer or the recipient", async () => {
+    const senderInvoice = {
+      id: "sender-invoice",
+      status: "pending",
+      invoiceData: {
+        senderMember: { id: "member-1" },
+        receiverMember: { id: "member-2" },
+        poolSlot: { id: "slot-1" },
+        turnNumber: 1,
+      },
+    };
+    const receiverInvoice = {
+      id: "receiver-invoice",
+      status: "partially_paid",
+      invoiceData: {
+        senderMember: { id: "member-2" },
+        receiverMember: { id: "member-1" },
+        poolSlot: { id: "slot-2" },
+        turnNumber: 2,
+      },
+    };
+    const otherSlotInvoice = {
+      ...senderInvoice,
+      id: "other-slot-invoice",
+      invoiceData: { ...senderInvoice.invoiceData, poolSlot: { id: "slot-3" } },
+    };
+    const paidInvoice = { ...senderInvoice, id: "paid-invoice", status: "paid" };
+    mocks.getAll.mockResolvedValue({
+      data: [senderInvoice, receiverInvoice, otherSlotInvoice, paidInvoice],
+      count: 4,
+      page: 1,
+      limit: 1,
+    });
+
+    const result = await PoolInvoiceService.getInvoicesForSlot({} as never, "pool-1", "slot-1", "member-1", 2);
+
+    expect(result.data.map((invoice) => invoice.id)).toEqual(["sender-invoice", "receiver-invoice", "paid-invoice"]);
+  });
+
+  it("updates sender and receiver bank accounts on outstanding invoices for the selected slot", async () => {
+    const senderInvoice = {
+      id: "sender-invoice",
+      status: "pending",
+      invoiceData: {
+        senderMember: { id: "member-1" },
+        receiverMember: { id: "member-2" },
+        poolSlot: { id: "slot-1" },
+        turnNumber: 1,
+      },
+    };
+    const receiverInvoice = {
+      id: "receiver-invoice",
+      status: "partially_paid",
+      invoiceData: {
+        senderMember: { id: "member-2" },
+        receiverMember: { id: "member-1" },
+        poolSlot: { id: "slot-2" },
+        turnNumber: 2,
+      },
+    };
+    mocks.getAll.mockResolvedValue({ data: [senderInvoice, receiverInvoice], count: 2, page: 1, limit: 1 });
+    mocks.update.mockResolvedValue({ id: "updated-invoice" });
+
+    const result = await PoolInvoiceService.updateOutstandingInvoicesForSlot(
+      {} as never,
+      "pool-1",
+      "slot-1",
+      "member-1",
+      2,
+      "bank_account" as never,
+      "new-bank-account"
+    );
+
+    expect(mocks.update).toHaveBeenNthCalledWith(1, expect.anything(), "sender-invoice", {
+      sender: { accountType: "bank_account", bankAccount: "new-bank-account" },
+    });
+    expect(mocks.update).toHaveBeenNthCalledWith(2, expect.anything(), "receiver-invoice", {
+      receiver: { accountType: "bank_account", bankAccount: "new-bank-account" },
+    });
+    expect(result.data).toBe(2);
   });
 });

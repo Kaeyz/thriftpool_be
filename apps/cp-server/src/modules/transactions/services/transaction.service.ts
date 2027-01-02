@@ -105,6 +105,11 @@ export class TransactionService {
     return { data, message: resp.MY_TRANSACTIONS_RETRIEVED };
   }
 
+  static async hasUnsettledTransactionsForInvoices(ctx: Ctx, invoiceIds: string[]) {
+    const data = await TransactionRepo.hasUnsettledByInvoiceIds(ctx, invoiceIds);
+    return { data, message: resp.TRANSACTION_UNSETTLED_STATUS_CHECKED };
+  }
+
   static async getTransactionForCurrentMember(ctx: Ctx, id: string, options?: ValidateTransactionOptions) {
     let transaction = await TransactionRepo.getById(ctx, id);
     if (options) transaction = TransactionUtils.validateTransaction(transaction, options);

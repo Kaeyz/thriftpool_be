@@ -41,6 +41,12 @@ export class PoolSlotController {
     return getApiSuccessResponse(res, serviceResponse);
   }
 
+  static async switchBankAccount(req: Request, res: Response) {
+    const poolSlotId = req.params.id as string;
+    const serviceResponse = await PoolSlotService.switchBankAccount(req.ctx, poolSlotId, req.body as PoolSlotPaymentInput);
+    return getApiSuccessResponse(res, serviceResponse);
+  }
+
   static async userRejectSlot(req: Request, res: Response) {
     const poolSlotId = req.params.id as string;
     const serviceResponse = await PoolSlotService.userRejectSlot(req.ctx, poolSlotId);

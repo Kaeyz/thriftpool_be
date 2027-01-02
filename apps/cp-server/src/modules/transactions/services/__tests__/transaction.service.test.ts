@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getById: vi.fn(),
   getAll: vi.fn(),
   getUnsettledAmountByInvoice: vi.fn(),
+  hasUnsettledByInvoiceIds: vi.fn(),
   updateByStatus: vi.fn(),
   getPoolInvoice: vi.fn(),
   getPoolInvoiceIds: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../db/repo/transaction.repo", () => ({
     getById: mocks.getById,
     getAll: mocks.getAll,
     getUnsettledAmountByInvoice: mocks.getUnsettledAmountByInvoice,
+    hasUnsettledByInvoiceIds: mocks.hasUnsettledByInvoiceIds,
     updateByStatus: mocks.updateByStatus,
   },
 }));
@@ -269,6 +271,15 @@ describe("TransactionService", () => {
       status: "completed",
       invoiceIds: ["invoice-1", "invoice-2"],
     });
+  });
+
+  it("checks all relevant invoices for unresolved transactions", async () => {
+    mocks.hasUnsettledByInvoiceIds.mockResolvedValue(true);
+
+    const result = await TransactionService.hasUnsettledTransactionsForInvoices({} as never, ["invoice-1", "invoice-2"]);
+
+    expect(mocks.hasUnsettledByInvoiceIds).toHaveBeenCalledWith(expect.anything(), ["invoice-1", "invoice-2"]);
+    expect(result.data).toBe(true);
   });
 
   it("records both account histories after the receiver approves", async () => {

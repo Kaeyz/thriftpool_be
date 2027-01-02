@@ -1,8 +1,10 @@
+import type { AccountType } from "@packages/core/enums";
 import { AppError, StatusCodes } from "@packages/core/res-config";
-import type { InvoiceNotificationData, PoolInvoiceCreateInput, PoolInvoiceInput } from "../common/invoice.dto";
+import type { InvoiceNotificationData, IPInvoice, PoolInvoiceCreateInput, PoolInvoiceInput } from "../common/invoice.dto";
 import * as resp from "../common/invoice.res";
 import { InvoiceUtils } from "../common/invoice.utils";
 import { InvoiceRepo } from "../db/repo/invoice.repo";
+import type { IInvoiceInput } from "../db/types/invoice.types";
 import type { Ctx } from "@/lib/ctx/ctx.types";
 import { CommunityMemberService } from "@/modules/community-members";
 import { NotificationService } from "@/modules/notifications";
@@ -11,6 +13,12 @@ import type { PoolSlotDoc } from "@/modules/pools/db/types/pool-slot.types";
 import type { PoolDoc } from "@/modules/pools/db/types/pool.types";
 
 export class PoolInvoiceService {
+  private static isInvoiceForSlot(invoice: IPInvoice, poolSlotId: string, memberId: string, position: number) {
+    const isSenderSlot = invoice.invoiceData.senderMember.id === memberId && invoice.invoiceData.poolSlot.id === poolSlotId;
+    const isReceiverSlot = invoice.invoiceData.receiverMember.id === memberId && invoice.invoiceData.turnNumber === position;
+    return isSenderSlot || isReceiverSlot;
+  }
+
   private static async notifyInvoiceSender(
     ctx: Ctx,
     invoiceId: string,
@@ -147,6 +155,44 @@ export class PoolInvoiceService {
   static async getPoolInvoicesByTurn(ctx: Ctx, poolId: string, turnNumber: number, limit: number) {
     const result = await InvoiceRepo.getAll(ctx, { type: "pool", poolId, turnNumber, page: 1, limit }, { paginate: false });
     return { data: result.data, message: resp.INVOICE_RETRIEVED };
+  }
+
+  static async getInvoicesForSlot(ctx: Ctx, poolId: string, poolSlotId: string, memberId: string, position: number) {
+    const result = await InvoiceRepo.getAll(ctx, { type: "pool", poolId, memberId, page: 1, limit: 1 }, { paginate: false });
+    const data = result.data.filter((invoice) => PoolInvoiceService.isInvoiceForSlot(invoice, poolSlotId, memberId, position));
+    return { data, message: resp.INVOICE_RETRIEVED };
+  }
+
+  static async updateOutstandingInvoicesForSlot(
+    ctx: Ctx,
+    poolId: string,
+    poolSlotId: string,
+    memberId: string,
+    position: number,
+    accountType: AccountType,
+    bankAccountId: string
+  ) {
+    const result = await InvoiceRepo.getAll(ctx, { type: "pool", poolId, memberId, page: 1, limit: 1 }, { paginate: false });
+    let updatedCount = 0;
+    for (const invoice of result.data) {
+      if (invoice.status !== "pending" && invoice.status !== "partially_paid") continue;
+      if (!PoolInvoiceService.isInvoiceForSlot(invoice, poolSlotId, memberId, position)) continue;
+
+      const updateData: IInvoiceInput = {};
+      if (invoice.invoiceData.senderMember.id === memberId && invoice.invoiceData.poolSlot.id === poolSlotId) {
+        updateData.sender = { accountType, bankAccount: bankAccountId };
+      }
+      if (invoice.invoiceData.receiverMember.id === memberId && invoice.invoiceData.turnNumber === position) {
+        updateData.receiver = { accountType, bankAccount: bankAccountId };
+      }
+      if (!updateData.sender && !updateData.receiver) continue;
+
+      const updatedInvoice = await InvoiceRepo.update(ctx, invoice.id, updateData);
+      if (!updatedInvoice) throw new AppError(StatusCodes.BAD_REQUEST, resp.INVOICE_NOT_UPDATED);
+      updatedCount += 1;
+    }
+
+    return { data: updatedCount, message: resp.INVOICE_UPDATED };
   }
 
   static async updatePoolInvoice(ctx: Ctx, id: string, data: PoolInvoiceInput) {

@@ -68,6 +68,14 @@ export const webAppPoolSlotRouter = (rootPath: string, router: Router) => {
   );
 
   router.put(
+    `${baseRoute}/:id/bank-account`,
+    communityMembersWithTransaction,
+    validateHttpInput(PoolSlotIdParamsSchema, "params"),
+    validateHttpInput(PoolSlotPaymentInputSchema, "body"),
+    catchHttpError(PoolSlotController.switchBankAccount)
+  );
+
+  router.put(
     `${baseRoute}/:id/reject`,
     communityMembersWithTransaction,
     validateHttpInput(PoolSlotIdParamsSchema, "params"),
