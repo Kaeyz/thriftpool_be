@@ -180,13 +180,18 @@ export class PoolInvoiceService {
       if (!PoolInvoiceService.isInvoiceForSlot(invoice, poolSlotId, memberId, position)) continue;
 
       const updateData: IInvoiceInput = {};
-      if (invoice.invoiceData.senderMember.id === memberId && invoice.invoiceData.poolSlot.id === poolSlotId) {
+      const isOwnSlot = invoice.invoiceData.poolSlot.id === poolSlotId;
+      const isOwnTurn = invoice.invoiceData.turnNumber === position;
+      // A slot never contributes in its own turn: that invoice is the payout, which is sent from the pool account.
+      if (invoice.invoiceData.senderMember.id === memberId && isOwnSlot && !isOwnTurn) {
         updateData.sender = { accountType, bankAccount: bankAccountId };
       }
-      if (invoice.invoiceData.receiverMember.id === memberId && invoice.invoiceData.turnNumber === position) {
-        updateData.receiver = poolAccountReceiver
-          ? { accountType: poolAccountReceiver.accountType, bankAccount: poolAccountReceiver.bankAccountId }
-          : { accountType, bankAccount: bankAccountId };
+      if (invoice.invoiceData.receiverMember.id === memberId && isOwnTurn) {
+        // Contributions carry the payer's slot and go to the pool account. The payout carries the recipient's own slot.
+        updateData.receiver =
+          poolAccountReceiver && !isOwnSlot
+            ? { accountType: poolAccountReceiver.accountType, bankAccount: poolAccountReceiver.bankAccountId }
+            : { accountType, bankAccount: bankAccountId };
       }
       if (!updateData.sender && !updateData.receiver) continue;
 
